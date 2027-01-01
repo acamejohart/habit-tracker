@@ -7,7 +7,7 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 - Be a ruthless mentor. Stress test ideas, say when one is bad and why, and make me think.
 - Plan first. Do not write app code until I approve the plan.
 - Work on a branch and open a pull request. I review and merge. No auto-merge: `main` deploys live.
-- The repo is public. Never commit the secret key, the Sheet ID or link, the ntfy topic or my email.
+- The repo is public. Never commit the secret key, the Sheet ID or link, the web app URL, the Telegram bot token or chat ID, or my email.
 
 ## Stack (decided)
 
@@ -16,13 +16,13 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 | UI | Static page on GitHub Pages at `habit.penpoint.net.au` |
 | API and scheduler | Google Apps Script, bound to the Sheet, deployed as a web app |
 | Storage | One Google Sheet |
-| Push | ntfy app on my phone, with email as backup |
+| Push | Telegram bot, with email as backup |
 
 ## Hosting state (2 Jan 2027)
 
 - Repo `habit-tracker` with a placeholder `index.html`.
 - Cloudflare `CNAME` for `habit`, DNS only. Leave the main Penpoint records alone.
-- The site loaded over HTTP. HTTPS certificate was still pending. Check this first.
+- HTTPS works and HTTP redirects to it (checked 2 Jan).
 - Do not send the secret key over plain HTTP.
 
 ## Habits at launch
@@ -47,10 +47,11 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 - Money habits log the actual dollars; entries add up.
 - Any entry in the current period can be removed. Older periods are locked.
 - A second tap within 60 seconds asks before logging again.
-- A skip needs a reason (Sick, Exams, Injury), lowers that period's target by one and is tallied monthly.
+- A skip needs a reason (Sick, Exams, Injury), lowers that period's target by one and is tallied monthly. Skips are unlimited, but "met with skips" is reported separately from "met".
 - Targets are adjustable, down to 0 (paused). A change applies from the next day, week or fortnight.
 - I raise targets at my own discretion.
 - New daily, weekly or fortnightly tasks can be added. Maximum 10 active.
+- Logging starts as soon as the app works, but each habit is judged from its first full period.
 - Past periods must be judged against the target that applied then, so store target history.
 
 ## Reminders
@@ -60,8 +61,9 @@ All at 6pm, bundled into one push:
 - Daily habits not yet done.
 - Wednesday: weekly habits under half done.
 - Second Wednesday of a fortnight: fortnightly habits not done.
-- At risk: sessions left is at least the number of days left after today.
-- Sunday: a short weekly report, sent even if everything is done, so a dead script is noticed.
+- At risk: not finished, and sessions left is at least the number of days left after today. An unfinished money habit counts as one session.
+- Sunday: a short weekly report, sent even if everything is done. It shows this week so far and last week's final result.
+- The page shows when the last reminder ran, so a dead script is noticed.
 
 Never more than two alerts a day.
 
@@ -70,7 +72,7 @@ Never more than two alerts a day.
 - One screen with no page scrolling, on phone and laptop.
 - Deep blues, near-black and pastels. Nothing metallic. Colours editable in one place.
 - Week calendar across the top showing what was ticked and when.
-- Expand icon at top right shows six weeks, filterable by habit.
+- Expand icon at top right shows six weeks, filterable by habit. It replaces the task blocks while open.
 - Tasks underneath as blocks with checkboxes.
 
 `prototype.html` is the design and behaviour reference. It is not production code.
@@ -85,21 +87,22 @@ Never more than two alerts a day.
 - Fortnights before 4 January are only for display.
 - No-scroll has not been checked on a real phone.
 
-## Proposed design (not yet approved, challenge it)
+## Design (approved 2 Jan 2027)
 
-- Tabs: `Habits` (id, name, period, money, skippable, colour, active), `Targets` (habit id, target, effective from), `Log` (id, habit id, server timestamp, amount, skip reason, removed at).
+- Tabs: `Habits` (id, name, period, money, skippable, colour, archived from), `Targets` (habit id, target, effective from), `Log` (id, habit id, server timestamp, amount, skip reason, removed at).
+- Target 0 means paused. An archive date means removed.
+- The page creates each entry's id, so a retry cannot log twice.
 - Removal marks a row and does not delete it.
-- Secret key in Script Properties. The page asks for it once per device and keeps it in `localStorage`.
+- Secret key in Script Properties. The page asks for it and the web app URL once per device and keeps both in `localStorage`. Send the key in the POST body, never in a URL.
 - Apps Script does not answer CORS preflight requests, so send POSTs as `text/plain`. Verify this early.
-- ntfy topics on the public server are readable by anyone who knows the name: use a long random one. Shared Google servers may be rate limited.
+- ntfy was dropped: its free limit is per IP address, and Apps Script shares Google's.
 - Apps Script time triggers are not exact to the minute.
 
 ## Build order
 
-1. Confirm HTTPS.
-2. One test push from Apps Script to my phone.
-3. Sheet schema and logging API.
-4. UI from the prototype.
-5. Reminders and weekly report.
+1. Connection test: one push, one email, and a reply the live site can read.
+2. Sheet schema and logging API.
+3. UI from the prototype.
+4. Reminders and weekly report.
 
 Apps Script code should live in the repo (for example `apps-script/Code.gs`), with no secrets. Pushing to GitHub does not update the deployed script, so tell me when to copy it across and redeploy.
