@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Habit tracker prototype</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
+<style>
+body{margin:0;padding:12px;background:#05070F;font-family:system-ui,sans-serif}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#app{max-width:390px;margin:0 auto;background:#0B1020;color:#E8ECF8;border-radius:16px;padding:12px;font-size:13px}
+#app button{background:#141B33;color:#E8ECF8;border:1px solid #28345C;border-radius:8px;padding:6px 8px;font:inherit;cursor:pointer}
+#app button[aria-pressed=true]{background:#1E3A8A}
+#app input,#app select{background:#141B33;color:#E8ECF8;border:1px solid #28345C;border-radius:8px;height:32px;padding:0 8px;min-width:0}
+#app .r{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#app .g{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#app .m{color:#A7B0CC;font-size:11px}
+#app .h{color:#A7B0CC;margin:10px 0 4px}
+#app .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+#app .cal button{padding:4px 0;font-size:11px;display:flex;flex-direction:column;align-items:center;min-height:44px;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="app">
+<div class="r" style="justify-content:space-between">
+<button id="prev" aria-label="Earlier week"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
+<span id="range" style="font-weight:500"></span>
+<span class="r"><button id="next" aria-label="Later week"><i class="ti ti-chevron-right" aria-hidden="true"></i></button><button id="exp" aria-label="Expand calendar" aria-pressed="false"><i class="ti ti-arrows-maximize" aria-hidden="true"></i></button></span>
+</div>
+<div id="filters" class="r" style="margin-top:6px"></div>
+<div id="cal" style="margin-top:6px"></div>
+<div id="toast" aria-live="polite" aria-atomic="true" class="r" style="min-height:34px;margin-top:6px;font-size:12px"></div>
+<div id="body"></div>
+</div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const DN=d=>Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5);
+const mon=n=>n-((n+3)%7);
+const today=DN(new Date()),anchor=DN(new Date(2027,0,4));
+const lab=n=>new Date(n*864e5).toLocaleDateString('en-AU',{day:'numeric',month:'short',timeZone:'UTC'});
+const tm=d=>{const h=d.getHours();return (h%12||12)+':'+String(d.getMinutes()).padStart(2,'0')+(h<12?'a':'p')};
+const H=[['maths','Maths 10m','d',1,0,1,'#A7C7E7'],['quant','Quant teaser','d',1,0,1,'#D7C4F0'],['gym','Gym','w',3,0,1,'#B8E0D2'],['run','Run','w',1,0,1,'#F9D8A6'],['save','Save','w',50,1,0,'#F6C6C7'],['cook','Cook','f',1,0,1,'#F3B6E0'],['inv','Invest','f',50,1,0,'#C9E4A0']].map(a=>({id:a[0],n:a[1],p:a[2],t:a[3],money:a[4],can:a[5],c:a[6],next:null}));
+let L=[],id=1,off=0,full=false,filt='all',view={k:'home'};
+for(let n=today-35;n<today;n++){
+const add=(h,hr,mi,amt)=>{const d=new Date(n*864e5);L.push({id:id++,h,n,ts:new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),hr,mi),amt})};
+const w=(n+3)%7;
+if(n%6)add('maths',8,(n*7)%60);
+if(n%4)add('quant',21,(n*11)%60);
+if(w==0||w==2||(w==4&&n%2))add('gym',w==2?7:18,(n*13)%60);
+if(w==5)add('run',9,15);
+if(w==6){add('save',19,5,50)}
+}
+const start=h=>h.p=='d'?today:h.p=='w'?mon(today):anchor+Math.floor((today-anchor)/14)*14;
+const mine=h=>L.filter(e=>e.h==h.id&&e.n>=start(h));
+const stat=h=>{const e=mine(h),sk=e.filter(x=>x.skip).length,got=e.filter(x=>!x.skip).reduce((s,x)=>s+(h.money?x.amt:1),0),need=Math.max(0,h.t-(h.money?0:sk));return{got,need,sk,done:h.t>0&&got>=need}};
+const by=i=>H.find(h=>h.id==i);
+function toast(msg,label,fn){const t=$('toast');t.textContent='';const s=document.createElement('span');s.textContent=msg;t.appendChild(s);if(label){const b=document.createElement('button');b.textContent=label;b.onclick=fn;t.appendChild(b)}}
+function log(h,amt,skip){const e={id:id++,h:h.id,n:DN(new Date()),ts:new Date(),amt,skip};L.push(e);view={k:'home'};draw();toast(h.n+(skip?' skipped ('+skip+')':' logged at '+tm(e.ts)),'Undo',()=>{L=L.filter(x=>x!==e);draw();toast('Removed')})}
+function tap(h){const s=stat(h),last=mine(h).filter(e=>!e.skip).pop();
+if(h.money||(h.p=='d'&&s.done)){view={k:'task',h:h.id};return draw()}
+if(last&&Date.now()-last.ts<60000)return toast('Already logged at '+tm(last.ts),'Add another',()=>log(h));
+log(h)}
+const dots=n=>{const e=L.filter(x=>x.n==n&&(filt=='all'||x.h==filt));const max=full?2:4;return e.slice(0,max).map(x=>`<span style="color:${by(x.h).c}">${x.skip?'skip':tm(x.ts)}</span>`).join('')+(e.length>max?`<span class="m">+${e.length-max}</span>`:'')};
+function cal(){const base=mon(today)+off*7,weeks=full?6:1,first=base-(weeks-1)*7;
+$('range').textContent=lab(first)+' – '+lab(base+6);
+$('next').disabled=off>=0;$('next').style.opacity=off>=0?.4:1;
+$('filters').innerHTML=full?[{id:'all',n:'All',c:'#E8ECF8'},...H].map(h=>`<button data-f="${h.id}" aria-pressed="${filt==h.id}" style="font-size:11px;padding:3px 6px;color:${h.c}">${esc(h.n)}</button>`).join(''):'';
+let o='<div class="cal m" style="text-align:center">'+['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<span>${d}</span>`).join('')+'</div><div class="cal" style="margin-top:3px">';
+for(let n=first;n<=base+6;n++)o+=`<button data-day="${n}" aria-label="${lab(n)}" style="${n==today?'border-color:#A7C7E7;':''}"><span style="font-weight:500">${new Date(n*864e5).getUTCDate()}</span>${dots(n)}</button>`;
+$('cal').innerHTML=o+'</div>'}
+const tile=h=>{const s=stat(h),u=h.money?'$':'';return `<div class="r" style="flex-wrap:nowrap;gap:0"><button data-tap="${h.id}" style="flex:1;min-width:0;text-align:left;display:flex;gap:6px;align-items:center;border-radius:8px 0 0 8px"><span style="width:16px;height:16px;flex:none;border-radius:4px;border:1.5px solid ${h.c};background:${s.done?h.c:'transparent'};color:#0B1020;display:flex;align-items:center;justify-content:center">${s.done?'<i class="ti ti-check" aria-hidden="true"></i>':''}</span><span><span style="display:block">${esc(h.n)}</span><span class="m">${h.t?u+s.got+' / '+u+s.need+(s.sk?' · '+s.sk+' skip':''):'paused'}</span></span></button><button data-more="${h.id}" aria-label="Edit ${esc(h.n)} entries" style="border-radius:0 8px 8px 0;align-self:stretch"><i class="ti ti-dots-vertical" aria-hidden="true"></i></button></div>`};
+const rows=(list,del)=>list.length?list.map(e=>{const h=by(e.h);return `<div class="r" style="justify-content:space-between;padding:3px 0"><span><span style="color:${h.c}">${esc(h.n)}</span> · ${lab(e.n)} ${tm(e.ts)}${e.skip?' · skip: '+esc(e.skip):''}${e.amt?' · $'+e.amt:''}</span>${del&&e.n>=start(h)?`<button data-del="${e.id}" aria-label="Remove entry"><i class="ti ti-trash" aria-hidden="true"></i></button>`:''}</div>`}).join(''):'<div class="m">Nothing logged.</div>';
+const back='<button data-home="1"><i class="ti ti-arrow-left" aria-hidden="true"></i> Back</button>';
+function body(){let o='';
+if(view.k=='home'){[['d','Today'],['w','This week'],['f','This fortnight']].forEach(([p,t])=>o+=`<div class="h">${t}</div><div class="g">${H.filter(h=>h.p==p).map(tile).join('')}</div>`);
+const m=new Date().getMonth(),sk=H.filter(h=>h.can).map(h=>[h.n,L.filter(e=>e.h==h.id&&e.skip&&e.ts.getMonth()==m).length]).filter(x=>x[1]);
+o+=`<div class="r" style="justify-content:space-between;margin-top:10px"><span class="m">Skips this month: ${sk.length?sk.map(x=>esc(x[0])+' '+x[1]).join(', '):'none'}</span><button data-manage="1">Targets and tasks</button></div>`}
+else if(view.k=='task'){const h=by(view.h);o=`<div class="r" style="justify-content:space-between;margin-bottom:6px"><span style="font-weight:500">${esc(h.n)}</span>${back}</div>${rows(mine(h),1)}`;
+o+=h.money?`<div class="r" style="margin-top:8px"><label for="amt">Amount $</label><input id="amt" type="number" min="1" step="1" style="width:90px"><button data-amt="${h.id}">Log</button></div>`:`<div class="r" style="margin-top:8px"><button data-add="${h.id}">Add another</button></div>`;
+if(h.can)o+=`<div class="r" style="margin-top:8px"><span class="m">Skip one:</span>${['Sick','Exams','Injury'].map(r=>`<button data-skip="${r}" data-h="${h.id}">${r}</button>`).join('')}</div>`}
+else if(view.k=='day'){o=`<div class="r" style="justify-content:space-between;margin-bottom:6px"><span style="font-weight:500">${lab(view.n)}</span>${back}</div>${rows(L.filter(e=>e.n==view.n),1)}`}
+else{o=`<div class="r" style="justify-content:space-between;margin-bottom:6px"><span style="font-weight:500">Targets and tasks</span>${back}</div>`+H.map(h=>{const v=h.next??h.t;return `<div class="r" style="justify-content:space-between;padding:2px 0"><span>${esc(h.n)}${h.next!=null?`<span class="m"> · now ${h.t}, next period ${h.next}</span>`:''}</span><span class="r"><button data-adj="${h.id}" data-d="-1" aria-label="Lower ${esc(h.n)}">−</button><span style="min-width:34px;text-align:center">${h.money?'$':''}${v}</span><button data-adj="${h.id}" data-d="1" aria-label="Raise ${esc(h.n)}">+</button></span></div>`}).join('')+`<div class="r" style="margin-top:8px"><label class="sr-only" for="nm">New task name</label><input id="nm" placeholder="New task" maxlength="20" style="flex:1"><label class="sr-only" for="pd">Frequency</label><select id="pd"><option value="d">Daily</option><option value="w">Weekly</option><option value="f">Fortnightly</option></select><button data-new="1">Add</button></div>`}
+$('body').innerHTML=o}
+function draw(){cal();body()}
+$('app').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b||!b.isConnected)return;const d=b.dataset;
+if(b.id=='prev'){off--;draw()}else if(b.id=='next'){if(off<0){off++;draw()}}
+else if(b.id=='exp'){full=!full;if(!full)filt='all';b.setAttribute('aria-pressed',full);b.setAttribute('aria-label',full?'Collapse calendar':'Expand calendar');b.innerHTML=`<i class="ti ti-arrows-${full?'minimize':'maximize'}" aria-hidden="true"></i>`;draw()}
+else if(d.f){filt=d.f;cal()}
+else if(d.tap)tap(by(d.tap))
+else if(d.more){view={k:'task',h:d.more};draw()}
+else if(d.day){view={k:'day',n:+d.day};body()}
+else if(d.home){view={k:'home'};draw()}
+else if(d.manage){view={k:'manage'};body()}
+else if(d.add)log(by(d.add))
+else if(d.skip)log(by(d.h),0,d.skip)
+else if(d.amt){const v=Math.round(+$('amt').value*100)/100;if(!(v>0))return toast('Enter an amount above $0');log(by(d.amt),v)}
+else if(d.del){L=L.filter(e=>e.id!=+d.del);draw();toast('Entry removed')}
+else if(d.adj){const h=by(d.adj),v=Math.max(0,(h.next??h.t)+ +d.d*(h.money?10:1));h.next=v==h.t?null:v;body()}
+else if(d.new){const n=$('nm').value.trim();if(!n)return toast('Name the task first');if(H.filter(h=>h.t>0).length>=10)return toast('Limit of 10 active tasks. Pause one first.');H.push({id:'c'+id++,n,p:$('pd').value,t:1,money:0,can:1,c:'#BFD7FF',next:null});toast(n+' added');draw()}
+});
+draw();
+})();
+</script>
+</body>
+</html>
