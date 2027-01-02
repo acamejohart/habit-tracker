@@ -26,7 +26,7 @@ await click('#manage',400);g.mode='down';await click('[data-adj=run][data-d="1"]
 
 // A target lowered below what was done on a past day
 direct({action:'setTarget',habitId:'maths',target:3});app.clock=Date.now()+(g.shift+=DAY);await ev(`__shift(${g.shift})`);direct({action:'log',id:'two-done-1a',habitId:'maths'});direct({action:'log',id:'two-done-1b',habitId:'maths'});direct({action:'setTarget',habitId:'maths',target:1});
-g.shift+=2*DAY;await ev(`__shift(${g.shift})`);await fresh();await wait(500);await click('#exp',500);ok('a lowered target still draws',await ev(`document.querySelectorAll('#six .day').length`)==42);await click('#exp',400);
+g.shift+=2*DAY;await ev(`__shift(${g.shift})`);await fresh();await wait(500);await click('#exp',500);ok('a lowered target still draws',await ev(`document.querySelectorAll('#six .day').length`)>=28);await click('#exp',400);
 
 // Typing and holding through a reply
 await click('[data-tap=save]',300);await type('12');await ev(`document.querySelector('#amt').setSelectionRange(1,1)`);await ev(`document.dispatchEvent(new Event('visibilitychange'))`);const reply=async()=>{const n=seen.length;await move(g.shift+2*6e4);await ev(`document.dispatchEvent(new Event('visibilitychange'))`);await until(()=>seen.length>n);await wait(200)};

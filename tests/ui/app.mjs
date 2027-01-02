@@ -39,10 +39,15 @@ await click(`[data-edit="${nid}"]`);await click('[data-arch]');ok('a short press
 ok('its block goes',await until(()=>ev(`document.querySelectorAll('.tile').length==7`)));await click('#sheet [data-close]',400);
 
 // History uses the target of the time
-await click('#exp',500);const sums=await ev(`[...document.querySelectorAll('#six .sum')].map(b=>b.getAttribute('aria-label').match(/Gym[^.]*/)?.[0])`);
+await click('#exp',500);await click('#prev',300);await until(()=>ev(`!document.querySelector('#six .sum[aria-label*=Loading]')`));const sums=[];
+for(let m=0;m<2;m++){for(const w of await ev(`[...document.querySelectorAll('#six .sum')].map(b=>b.dataset.week)`)){await click(`#six [data-week="${w}"]`,60);sums.push(await ev(`[...document.querySelectorAll('#pane .wr')].find(r=>r.textContent.includes('Gym'))?.lastChild.textContent??''`))}if(!m){await click('#prev',500);await until(()=>ev(`!document.querySelector('#six .sum[aria-label*=Loading]')`))}}
 ok('old weeks keep the old target',sums.some(x=>/of 3/.test(x))&&sums.some(x=>/of 2/.test(x)),JSON.stringify(sums));await shot('six');
-const asked=seen.length;for(let k=0;k<4;k++)await click('#prev',40);ok('earlier weeks load',await until(async()=>!(await T('#six')).includes('Loading'))&&seen.length>asked);ok('and show entries',await ev(`document.querySelectorAll('#six .mark:not(.miss):not(.open)').length>20`));
-await click('#exp',400);for(let k=0;k<4;k++)await click('#next',30);
+ok('earlier months load with their entries',await ev(`document.querySelectorAll('#six .pips i').length>20`));
+// Change and delete on a past day
+const past=await ev(`[...document.querySelectorAll('#six .day:not(.out)')].filter(b=>b.querySelector('.pips i')).at(-1).dataset.day`);await click(`#six [data-day="${past}"]`);const pid=await ev(`document.querySelector('#pane [data-open]').dataset.open`),prow=()=>rows('Log').find(r=>r[0]==pid),pday=prow()[3];
+await click('#pane [data-open]',300);await ev(`document.querySelector('#pane input[type=time]').value='06:45'`);await click('#pane form .btn');ok('a past time is changed in the Sheet',await until(()=>/^\d/.test(prow()[2])&&new Date(prow()[2]).toLocaleTimeString('en-GB',{timeZone:'Australia/Sydney'}).startsWith('06:45'))&&prow()[3]==pday,prow()[2]);
+ok('and on the block',await until(async()=>(await T('#pane')).includes('6:45 am')));await wait(300);await ev(`document.querySelector('#pane [data-open="${pid}"]').click()`);await wait(300);await ev(`document.querySelector('#pane [data-hold="${pid}"]').click()`);await wait(50);await click('#pane [data-del]');ok('a past entry is deleted',await until(()=>!!prow()[6]));await wait(300);await click('#tbtn');ok('and Undo brings it back',await until(()=>!prow()[6])&&await until(()=>ev(`!!document.querySelector('#pane [data-open="${pid}"]')`)));
+await click('#next',200);await click('#next',200);await click('#exp',400);ok('closing returns to this week',await ev(`!!document.querySelector('#week .today')`));
 
 // Midnight
 g.mode='down';before=logs('gym').length;await click('[data-tap=gym]');await wait(200);g.shift=DAY;await ev(`__shift(${DAY})`);await fresh();g.mode='ok';await ev(`dispatchEvent(new Event('online'))`);
