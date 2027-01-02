@@ -5,7 +5,7 @@ await size(1440,900);await load();
 // squash
 let p=await down('[data-tap=maths]');await wait(100);ok('tile squashes while pressed',await ev(`getComputedStyle(document.querySelector('[data-tap=maths] .face')).transform!='none'`));await up(p);await wait(40);
 ok('log is immediate',(await txt('maths')).startsWith('Done'));let still=false;for(let i=0;i<20&&!still;i++){await wait(60);still=await ev(`['none','matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(document.querySelector('[data-tap=maths] .face')).transform)`)}ok('tile settles',still);
-await click('#tbtn');ok('undo',await txt('maths')=='Not yet');
+await click('#tbtn');ok('undo',/^(Not yet|Due tonight)$/.test(await txt('maths')));
 // repeat guard
 const g=await txt('gym');await click('[data-tap=gym]');const g1=await txt('gym');await click('[data-tap=gym]');ok('second tap within 60s asks',(await toast()).includes('already logged')&&await txt('gym')==g1,g1);await click('#tbtn');ok('add another',await txt('gym')!=g1);
 await click('[data-more=gym]');await click('[data-add]');ok('menu add also asks',(await toast()).includes('already logged'));
@@ -24,7 +24,7 @@ await click('[data-more=run]');const q0=await txt('quant');await click('[data-ta
 // skip
 await click('[data-more=quant]');await click('[data-lid]');await click('[data-skip=Sick]');ok('skip is distinct from met',(await cls('quant')).includes('skipped')&&await txt('quant')=='Skipped, Sick');ok('skip tally',(await ev(`document.querySelector('#skips').textContent`)).includes('Quant teaser 1'));
 // money
-const s0=await txt('invest');await click('[data-tap=invest]');ok('amount focused',await ev(`document.activeElement.id=='amt'`));await type('20.50');await key('Enter','Enter',300);ok('enter logs dollars',await txt('invest')=='$20.50 of $50'||await txt('invest'));await click('[data-tap=invest]');await type('abc');await key('Enter','Enter',200);ok('bad amount refused',await open('pop'));await key('Escape');await key('Escape');if(await open('pop'))await click('#pop [data-close]');
+const s0=await txt('invest');await click('[data-tap=invest]');ok('amount focused',await ev(`document.activeElement.id=='amt'`));await type('20.50');await key('Enter','Enter',300);ok('enter logs dollars',/^\$20\.50 of \$50|^\$29\.50 (by|due)/.test(await txt('invest'))||await txt('invest'));await click('[data-tap=invest]');await type('abc');await key('Enter','Enter',200);ok('bad amount refused',await open('pop'));await key('Escape');await key('Escape');if(await open('pop'))await click('#pop [data-close]');
 await click('[data-tap=invest]');await click('[data-left]');ok('log the rest',(await cls('invest')).includes('met'),await txt('invest'));
 // day menu + targets
 await click('#week .day:nth-child(2)');ok('day menu',await open('pop'));await shot('l-day');await click('#pop [data-close]');

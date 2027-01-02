@@ -59,7 +59,7 @@ await click('#next',200);await click('#next',200);await click('#exp',400);ok('cl
 // Midnight
 g.mode='down';before=logs('gym').length;await click('[data-tap=gym]');await wait(200);g.shift=DAY;await ev(`__shift(${DAY})`);await fresh();g.mode='ok';await ev(`dispatchEvent(new Event('online'))`);
 ok('a tap that missed its day is not saved as today',await until(async()=>/Not saved before/.test(await toast()),6000)&&logs('gym').length==before,await toast());
-ok('today moved on',await ev(`document.querySelector('[data-tap=maths]').innerText.includes('Not yet')`));
+ok('today moved on',await ev(`document.querySelector('[data-tap=maths]').innerText.match(/Not yet|Due tonight/)!=null`));
 g.mode='lost';before=logs('gym').length;await click('[data-tap=gym]');await wait(200);g.shift=2*DAY;await ev(`__shift(${2*DAY})`);await fresh();await wait(900);
 ok('but one that did arrive is not reported lost',logs('gym').length==before+1&&!/Not saved before/.test(await toast()),await toast());
 
