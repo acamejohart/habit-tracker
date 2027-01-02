@@ -7,7 +7,8 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 - Be a ruthless mentor. Stress test ideas, say when one is bad and why, and make me think.
 - Plan first. Do not write app code until I approve the plan.
 - Work on a branch and open a pull request. Claude may merge its own pull requests once its checks pass (permission given 2 Jan 2027). `main` deploys live, so check the live site after merging.
-- The repo is public. Never commit the PIN, a device token or key, the Sheet ID or link, the web app URL, the Telegram bot token or chat ID, or my email.
+- The repo is public. Never commit the PIN, a device token or key, the Sheet ID or link, the Telegram bot token or chat ID, or my email.
+- The web app URL is the one exception: I chose on 2 Jan 2027 to build it into the page (`HOME` in `index.html`) so a device only needs the PIN. The PIN is therefore the only barrier.
 
 ## Stack (decided)
 
@@ -20,7 +21,7 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 
 ## Hosting state (2 Jan 2027)
 
-- `index.html` is the real page. It asks for the PIN, and the first time for the script's address, once per device. `index.html#demo` shows sample data.
+- `index.html` is the real page. It asks for the PIN, once per device. `index.html#demo` shows sample data.
 - Cloudflare `CNAME` for `habit`, DNS only. Leave the main Penpoint records alone.
 - HTTPS works and HTTP redirects to it (checked 2 Jan).
 - Do not send the secret key over plain HTTP.
@@ -117,6 +118,7 @@ Never more than two alerts a day.
 - The page creates each entry's id, so a retry cannot log twice.
 - Removal marks a row and does not delete it.
 - Access: the script checks a PIN (`APP_PIN` in Script Properties) once per device, then the device uses its own random token. Only the token's hash is stored. Wrong PINs are limited across all callers. Never check the PIN in the page: anyone can change the page with Inspect Element. Changing the PIN signs out every device. Send the token in the POST body, never in a URL.
+- Before the PIN, the page is blurred over made-up entries, which fade into the real ones. Never load real habits behind the blur: Inspect Element would show them.
 - A signed-out device must wipe its habits from the page and from storage, not just hide them.
 - Apps Script does not answer CORS preflight requests, so send POSTs as `text/plain`. Verify this early.
 - ntfy was dropped: its free limit is per IP address, and Apps Script shares Google's.
@@ -124,7 +126,7 @@ Never more than two alerts a day.
 
 ## Browser checks
 
-`tests/ui` runs the page in headless Chrome. `app.mjs` and `offline.mjs` run it against the real script code with Google simulated. Usage is at the top of `tests/ui/drive.mjs`. `node --test` covers the script.
+`tests/ui` runs the page in headless Chrome. `app.mjs` and `offline.mjs` run it against the real script code with Google simulated, and swap `HOME` for a made-up address. Usage is at the top of `tests/ui/drive.mjs`. `node --test` covers the script.
 
 ## Build order
 

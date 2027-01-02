@@ -4,7 +4,7 @@
 //   node tests/ui/six.mjs takes sizes too, like this one:
 //   node tests/ui/sizes.mjs prototype.html /tmp/shots '[[390,664],[1440,900]]'
 import {spawn} from 'node:child_process';import {writeFileSync,mkdtempSync,mkdirSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {pathToFileURL} from 'node:url';
-const [,,page,out]=process.argv,[file,hash='']=page.split('#'),prof=mkdtempSync(join(tmpdir(),'habit-ui-'));
+const [,,page,out]=process.argv;let [file,hash='']=page.split('#');export const use=f=>file=f;const prof=mkdtempSync(join(tmpdir(),'habit-ui-'));
 mkdirSync(out,{recursive:true});
 const ch=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--remote-debugging-port=0','--no-first-run','--user-data-dir='+prof,'about:blank'],{stdio:['ignore','ignore','pipe']});
 process.on('exit',()=>ch.kill());

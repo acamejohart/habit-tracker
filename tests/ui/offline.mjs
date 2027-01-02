@@ -45,7 +45,7 @@ g.mode='down';await wait(300);const n0=seen.length;for(let k=0;k<12;k++)await cl
 
 // Changed PIN: the field is left alone; a new address keeps waiting taps
 repin('731940');before=logs('gym').length;await move(g.shift+5*6e4);await click('[data-tap=gym]');await until(()=>ev(`document.querySelector('#link').open`));await wait(200);const asked=seen.length;await fill('#code','731');await ev(`document.dispatchEvent(new Event('visibilitychange'))`);await wait(400);await type('940');
-ok('the PIN field is left alone',await ev(`document.querySelector('#code').value`)=='731940'&&seen.length==asked);await ev(`document.querySelector('#link details').open=true`);await fill('#url',URL_.replace('test-1','test-2'));await click('#key2 .go');ok('a new address keeps the waiting tap',await until(()=>logs('gym').length==before+1));
+ok('the PIN field is left alone',await ev(`document.querySelector('#code').value`)=='731940'&&seen.length==asked);await click('#key2 .go');ok('the PIN keeps the waiting tap',await until(()=>logs('gym').length==before+1));
 
 // Ids edited by hand never reach the page
 rows('Habits').find(r=>r[0]=='cook')[0]='"><img src=x onerror=window.__x=1>';await move(g.shift+2*6e4);await fresh();await wait(600);ok('a hostile id does nothing',await ev(`!window.__x&&!document.querySelector('img')&&document.querySelectorAll('.tile').length==6`));ok('and is counted',(await foot()).includes('unreadable'),await foot());

@@ -117,8 +117,11 @@ footer>.btn{flex:none}footer{display:flex;align-items:center;justify-content:spa
 /* Menus grow from the control that opened them */
 dialog{border:0;color:inherit;padding:0;margin:0;max-width:none;max-height:none}
 dialog::backdrop{background:none}
+/* Until the PIN is entered the page shows blurred, made-up entries. Nothing real is there to uncover */
+.locked #app{filter:blur(14px);user-select:none;-webkit-user-select:none}.clearing #app{transition:filter 650ms cubic-bezier(.4,0,.2,1)}
+@media (prefers-reduced-motion:reduce){.clearing #app{transition:none}}
 #link{position:fixed;inset:0;margin:auto;width:min(420px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 24px);overflow:auto;border-radius:30px;padding:20px;background:linear-gradient(160deg,var(--veil),var(--veil-low));opacity:0;transform:scale(.97);transition:opacity 160ms,transform 200ms var(--out)}
-#link.open{opacity:1;transform:none}#link.instant{transition:none}#link .in{width:100%}#link .bad{color:var(--danger);font-size:14px;margin:10px 2px 0}#link p{font-size:14px}#link details{margin-top:10px}#link summary{cursor:pointer;min-height:44px;line-height:44px}
+#link.open{opacity:1;transform:none}#link.instant{transition:none}#link .in{width:100%}#link .bad{color:var(--danger);font-size:14px;margin:10px 2px 0}#link p{font-size:14px}#link .acts{margin-top:14px}
 #skips .key{display:flex;flex-wrap:wrap;gap:2px 12px}.key span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.key i{width:8px;height:8px;border-radius:50%;background:var(--ink)}.key i.skip{background:none;box-shadow:inset 0 0 0 1.5px var(--ink)}.key .mark{width:13px;height:13px;border-radius:5px}#skips .bad{color:var(--danger);font-weight:600}.nmb{text-align:left;min-height:44px;min-width:0}.editing{flex-wrap:wrap;padding:8px 0}
 #pop{position:fixed;width:min(330px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border-radius:28px;padding:16px;
   opacity:0;transform:scale(.9);clip-path:circle(var(--r0,22px) at var(--ox,50%) var(--oy,50%));transition:transform 170ms var(--out),clip-path 170ms var(--out),opacity 90ms 80ms}
@@ -306,7 +309,7 @@ dialog::backdrop{background:none}
 }
 </style>
 </head>
-<body>
+<body class="locked">
 <main id="app" data-view="week">
   <header>
     <h1 id="range"></h1>
@@ -343,7 +346,7 @@ const atTime=(n,h,m)=>{for(const o of[11,10]){const d=new Date(n*DAY+(h-o)*36e5+
 const t24=d=>clockF.format(d),tm=d=>{const[h,m]=t24(d).split(':');return(h%12||12)+':'+m+(h<12?'\u00a0am':'\u00a0pm')}; // 24-hour only where space is tight
 const P={d:['Today','today','tomorrow'],w:['This week','this week','next week'],f:['This fortnight','this fortnight','next fortnight']};
 const COLOURS=['maths','quant','gym','run','save','cook','invest','spare-1','spare-2','spare-3'];
-const demo=location.hash=='#demo';let conf=null,queue=[],trouble='',synced=0,info={};const got=new Set(),aims=new Map();try{conf=JSON.parse(localStorage.getItem('habit-link'))}catch{}
+const demo=location.hash=='#demo';let locked=false;let conf=null,queue=[],trouble='',synced=0,info={};const got=new Set(),aims=new Map();try{conf=JSON.parse(localStorage.getItem('habit-link'))}catch{}
 let H=[],ALL=[],L=[],off=0,moff=0,six=false,filt='all',began=today; // H: habits in use. ALL adds removed ones, for the calendar. L: entries
 const by=i=>ALL.find(h=>h.id==i),usd=v=>'$'+(v%1?v.toFixed(2):v);
 
@@ -443,7 +446,7 @@ function lens(box,n,motion=true){const l=box.querySelector('.lens'),c=typeof n==
 const span=(a,z)=>lab(a)+' – '+lab(z);
 // "3 of 5 met": skips that saved a target are counted and named. Habits with nothing to judge are left out.
 function tally(js){const c=k=>js.filter(x=>x[1].state==k).length,ok=c('met')+c('skipped'),open=c('open');return{ok,sk:c('skipped'),open,miss:c('missed'),n:ok+c('missed')+open}}
-function words(w,t){if(w>today)return['','','Not started yet'];if(!demo&&!got.has(w)&&w+6>=began)return['','','Loading'];const x=t.sk?`, ${t.sk} with skips`:'';
+function words(w,t){if(w>today)return['','','Not started yet'];if(!demo&&!locked&&!got.has(w)&&w+6>=began)return['','','Loading'];const x=t.sk?`, ${t.sk} with skips`:'';
   if(w+6<began)return['','','Before tracking began'];if(!t.n)return['','','Not judged yet'];
   return[t.ok==t.n?`All ${t.n} met`:`${t.ok} of ${t.n} met`,x+(w+6>=today&&t.ok!=t.n?' so far':''),'',t.ok==t.n]}
 let stop,sel=null; // stop: where Tab lands. sel: the day (number) or week ('w' + number) shown in the pane
@@ -563,7 +566,7 @@ function glide(box,to,motion=true){const p=box.querySelector('.pill');if(!p||!to
 function setPer(v,motion){per=v;for(const b of $('pd').querySelectorAll('button')){const on=b.dataset.per==v;b.setAttribute('aria-checked',on);b.tabIndex=on?0:-1;if(on)glide($('pd'),b,motion)}}
 let edit=null;
 function drawSheet(){const s=$('sheet'),name=$('nm')?.value||'',said=$('serr')?.textContent||'',typed=$('rn')?.value,at=document.activeElement?.id,a={...document.activeElement?.dataset};
-  s.innerHTML=`<div class="ph"><h2 id="sheeth">Targets</h2><button class="ib sq" data-close aria-label="Close">${icon('x')}</button></div>`+H.map(h=>{const v=h.next??h.t,u=h.money?'$':'';if(edit?.id==h.id)return `<form class="row editing" id="ren">${mark(h)}<input class="in" style="flex:1 1 120px" id="rn" aria-label="Name" maxlength="20" value="${esc(typed??h.n)}"><button class="btn go sq">Save</button>${edit.ask?`<button type="button" class="hold" style="background:var(--danger);color:var(--on-accent)" data-bury="${esc(h.id)}">Remove habit</button>`:`<button type="button" class="hold" data-arch="${esc(h.id)}">Hold to remove habit<span class="fill" aria-hidden="true">Hold to remove habit</span></button>`}<button type="button" class="hold" style="color:var(--ink)" data-noedit>Cancel</button></form>`;return `<div class="row"><button class="l nmb sq" data-edit="${esc(h.id)}" aria-label="Rename or remove ${esc(h.n)}">${mark(h)}<span>${esc(h.n)}${h.next!=null?`<br><span class="muted" style="font-size:13px">Now ${u}${h.t}, ${P[h.p][2]} ${v?u+v:'paused'}</span>`:''}</span></button><span class="l" style="gap:8px"><button class="step sq" data-adj="${h.id}" data-d="-1" aria-label="Lower ${esc(h.n)}">${icon('minus')}</button><b style="min-width:42px;text-align:center">${v?u+v:'Off'}</b><button class="step sq" data-adj="${h.id}" data-d="1" aria-label="Raise ${esc(h.n)}">${icon('plus')}</button></span></div>`}).join('')+`<p class="muted" id="serr" role="status" style="font-size:13px;min-height:17px;margin:6px 2px">${esc(said)}</p><form class="acts" id="new" style="margin:0"><div class="seg" role="radiogroup" aria-label="How often" id="pd"><span class="pill still"></span>${[['d','Daily'],['w','Weekly'],['f','Fortnightly']].map(([v,n])=>`<button type="button" role="radio" data-per="${v}" aria-checked="${v==per}" tabindex="${v==per?0:-1}">${n}</button>`).join('')}</div><input class="in" style="flex:1 1 90px" id="nm" placeholder="New habit" aria-label="New habit name" maxlength="20" value="${esc(name)}"><button class="btn go sq">Add</button></form><div class="acts"><button class="hold" style="color:var(--muted)" data-link>${demo?'Connect your Sheet':'Connection'}</button></div>`;
+  s.innerHTML=`<div class="ph"><h2 id="sheeth">Targets</h2><button class="ib sq" data-close aria-label="Close">${icon('x')}</button></div>`+H.map(h=>{const v=h.next??h.t,u=h.money?'$':'';if(edit?.id==h.id)return `<form class="row editing" id="ren">${mark(h)}<input class="in" style="flex:1 1 120px" id="rn" aria-label="Name" maxlength="20" value="${esc(typed??h.n)}"><button class="btn go sq">Save</button>${edit.ask?`<button type="button" class="hold" style="background:var(--danger);color:var(--on-accent)" data-bury="${esc(h.id)}">Remove habit</button>`:`<button type="button" class="hold" data-arch="${esc(h.id)}">Hold to remove habit<span class="fill" aria-hidden="true">Hold to remove habit</span></button>`}<button type="button" class="hold" style="color:var(--ink)" data-noedit>Cancel</button></form>`;return `<div class="row"><button class="l nmb sq" data-edit="${esc(h.id)}" aria-label="Rename or remove ${esc(h.n)}">${mark(h)}<span>${esc(h.n)}${h.next!=null?`<br><span class="muted" style="font-size:13px">Now ${u}${h.t}, ${P[h.p][2]} ${v?u+v:'paused'}</span>`:''}</span></button><span class="l" style="gap:8px"><button class="step sq" data-adj="${h.id}" data-d="-1" aria-label="Lower ${esc(h.n)}">${icon('minus')}</button><b style="min-width:42px;text-align:center">${v?u+v:'Off'}</b><button class="step sq" data-adj="${h.id}" data-d="1" aria-label="Raise ${esc(h.n)}">${icon('plus')}</button></span></div>`}).join('')+`<p class="muted" id="serr" role="status" style="font-size:13px;min-height:17px;margin:6px 2px">${esc(said)}</p><form class="acts" id="new" style="margin:0"><div class="seg" role="radiogroup" aria-label="How often" id="pd"><span class="pill still"></span>${[['d','Daily'],['w','Weekly'],['f','Fortnightly']].map(([v,n])=>`<button type="button" role="radio" data-per="${v}" aria-checked="${v==per}" tabindex="${v==per?0:-1}">${n}</button>`).join('')}</div><input class="in" style="flex:1 1 90px" id="nm" placeholder="New habit" aria-label="New habit name" maxlength="20" value="${esc(name)}"><button class="btn go sq">Add</button></form><div class="acts"><button class="hold" style="color:var(--muted)" data-link>${demo?'Open your habits':'This device'}</button></div>`;
   glide($('pd'),$('pd').querySelector('[aria-checked=true]'),false);if(a.adj)s.querySelector(`[data-adj="${a.adj}"][data-d="${a.d}"]`)?.focus({preventScroll:true});else if(at=='nm'||at=='rn')$(at)?.focus({preventScroll:true});bend(s,9)}
 const active=()=>H.filter(h=>h.t>0||h.next>0).length,full=()=>{$('serr').textContent='Ten habits is the limit. A paused habit frees its place next period.'};
 
@@ -591,7 +594,7 @@ document.addEventListener('contextmenu',ev=>{if(ev.target.closest('.hold'))ev.pr
 function remove(i){const e=L.find(x=>x.id==i);if(!e)return;asking=editing=null;release();send({action:'remove',id:i},{undo:i});toast(`${by(e.h).n} ${e.skip?'skip':'entry'} deleted`,'Undo',()=>send({action:'restore',id:i},{back:e}));(six?$('pane'):$('pop')).querySelector('.bh,[data-close]')?.focus({preventScroll:true})}
 
 document.addEventListener('click',ev=>{
-  if(ev.target.tagName=='DIALOG'){if(ev.target.id=='link'&&!demo&&!conf)return;const r=ev.target.getBoundingClientRect(),u=$('tbtn').getBoundingClientRect();
+  if(ev.target.tagName=='DIALOG'){if(ev.target.id=='link'&&locked)return;const r=ev.target.getBoundingClientRect(),u=$('tbtn').getBoundingClientRect();
     // Undo shows behind an open menu, so a click there reaches the menu's backdrop instead
     if(ev.detail&&$('toast').classList.contains('open')&&!$('tbtn').hidden&&ev.clientX>=u.left&&ev.clientX<=u.right&&ev.clientY>=u.top&&ev.clientY<=u.bottom&&!(ev.clientX>=r.left&&ev.clientX<=r.right&&ev.clientY>=r.top&&ev.clientY<=r.bottom))return $('tbtn').click();
     if(ev.detail&&(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom))hide(ev.target);return}
@@ -625,14 +628,13 @@ document.addEventListener('click',ev=>{
   else if('noedit'in d){const i=edit.id;edit=null;drawSheet();$('sheet').querySelector(`[data-edit="${i}"]`)?.focus()}
   else if(d.arch){if(!held){edit.ask=1;drawSheet();$('sheet').querySelector('[data-bury]').focus()}held=false}
   else if(d.bury)retire(d.bury)
-  else if('link'in d){hide($('sheet'),false);askLink()}
-  else if('demo'in d){location.hash='demo';location.reload()}
+  else if('link'in d){if(demo){location.hash='';location.reload();return}hide($('sheet'),false);askLink()}
   else if('forget'in d)forget()});
 document.addEventListener('submit',ev=>{ev.preventDefault();
   if(ev.target.dataset.time)return saveTime(ev.target.dataset.time,ev.target.querySelector('input'));
   if(ev.target.id=='money'){const v=Math.round(+$('amt').value.replace(/[$,\s]/g,'')*100)/100;if(!(v>0&&v<1e5)){$('amt').focus();$('amt').setCustomValidity('Enter an amount from $0.01 to $99,999');$('amt').reportValidity();return}const h=by(view.id);hide($('pop'));pay(h,v)}
   else if(ev.target.id=='ren'){const n=$('rn').value.trim(),h=by(edit.id);if(!n)return $('rn').focus();edit=null;if(n!=h.n)send({action:'renameHabit',habitId:h.id,name:n},{note:`Renamed to ${n}`});drawSheet()}
-  else if(ev.target.id=='key2')connect($('url').value.trim(),$('code').value.trim())
+  else if(ev.target.id=='key2')connect($('code').value.trim())
   else{const n=$('nm').value.trim();if(!n)return $('nm').focus();if(active()>=10)return full();
     if(H.some(h=>h.n.toLowerCase()==n.toLowerCase())){$('serr').textContent=ERR.name_taken;return}
     $('serr').textContent=`Adding ${n}…`;$('nm').value='';send({action:'addHabit',id:newId(),name:n,period:per,target:1},{note:n+' added'});$('nm').focus()}});
@@ -649,8 +651,8 @@ $('search').addEventListener('keydown',ev=>{if(ev.key!='ArrowDown'&&ev.key!='Arr
 document.addEventListener('input',ev=>{if(ev.target.id=='q')drawFilter();if(ev.target.id=='amt'||ev.target.type=='time')ev.target.setCustomValidity('')});
 $('q').addEventListener('keydown',ev=>{if(ev.key=='Enter'){const f=$('results').querySelector('[data-f]');if(f)pick(f.dataset.f,false)}});
 document.addEventListener('keydown',ev=>{held=false;const pb=ev.target.closest?.('[data-per]');if(pb&&/^Arrow/.test(ev.key)){ev.preventDefault();const o=['d','w','f'],n=o[(o.indexOf(pb.dataset.per)+(/Right|Down/.test(ev.key)?1:2))%3];setPer(n,false);$('pd').querySelector(`[data-per=${n}]`).focus()}if(ev.key=='Enter'&&ev.repeat&&ev.target.closest('button'))ev.preventDefault();if(ev.key=='Escape'&&$('search').classList.contains('open')){ev.preventDefault();search(false,false)}});
-for(const i of['pop','sheet','link'])$(i).addEventListener('cancel',ev=>{ev.preventDefault();if(i!='link'||demo||conf)hide($(i),false)});
-$('link').addEventListener('close',()=>{if(demo)return;conf?pump():askLink()}); // browsers may close a dialog on Escape regardless
+for(const i of['pop','sheet','link'])$(i).addEventListener('cancel',ev=>{ev.preventDefault();if(i!='link'||!locked)hide($(i),false)});
+$('link').addEventListener('close',()=>{if(demo)return;locked?askLink():pump()}); // browsers may close a dialog on Escape regardless
 let rz;addEventListener('resize',()=>{cancelAnimationFrame(rz);rz=requestAnimationFrame(()=>{layout();if($('pop').open&&!$('pop').inert){const r=document.querySelector(view.back)?.getBoundingClientRect();if(r?.width){view.at={top:r.top,bottom:r.bottom,cx:r.left+r.width/2,cy:r.top+r.height/2};place()}else hide($('pop'),false)}})});
 
 $('prev').innerHTML=icon('left');$('next').innerHTML=icon('right');$('exp').innerHTML=icon('grow');
@@ -669,9 +671,9 @@ function take(st,cached){const from=num(st.from),to=num(st.to),f0=anchor+Math.fl
   for(let w=mon(from);w<=to;w+=7)got.add(w);
   info={lastCheck:st.lastCheck,unreadable:st.unreadableRows+odd,at:new Date(st.serverTime)};if(!cached){synced=Date.now();const k=info.at-Date.now();skew=Math.abs(k)>3e4?k:0;roll()}rebuild()}
 function roll(){const n=sydney(clock());if(n==today)return false;today=n;off=moff=0;sel=today;stop=null;shape='';return true}
-function rebuild(){const gone=new Set(),back=[],moved=new Map();for(const{body:b,back:e}of queue){if(b.action=='remove')gone.add(b.id);if(b.action=='restore'){gone.delete(b.id);if(e)back.push(e)}if(b.action=='edit')moved.set(b.id,b.time)}
-  L=[...base.values()];for(const q of queue)if(q.entry&&!q.late&&!base.has(q.entry.id))L.push(q.entry);for(const e of back)if(!L.some(x=>x.id==e.id))L.push(e);L=L.map(e=>moved.has(e.id)?{...e,ts:atTime(e.n,...moved.get(e.id).split(':').map(Number))||e.ts}:e);const known=new Set(habits.map(h=>h.id));L=L.filter(e=>!gone.has(e.id)&&known.has(e.h));
-  const last=(a,i)=>queue.findLast(q=>q.body.action==a&&q.body.habitId==i)?.body;
+function rebuild(){const waiting=locked?[]:queue;const gone=new Set(),back=[],moved=new Map();for(const{body:b,back:e}of waiting){if(b.action=='remove')gone.add(b.id);if(b.action=='restore'){gone.delete(b.id);if(e)back.push(e)}if(b.action=='edit')moved.set(b.id,b.time)}
+  L=[...base.values()];for(const q of waiting)if(q.entry&&!q.late&&!base.has(q.entry.id))L.push(q.entry);for(const e of back)if(!L.some(x=>x.id==e.id))L.push(e);L=L.map(e=>moved.has(e.id)?{...e,ts:atTime(e.n,...moved.get(e.id).split(':').map(Number))||e.ts}:e);const known=new Set(habits.map(h=>h.id));L=L.filter(e=>!gone.has(e.id)&&known.has(e.h));
+  const last=(a,i)=>waiting.findLast(q=>q.body.action==a&&q.body.habitId==i)?.body;
   ALL=habits.map(h=>{const want=aims.get(h.id)?.v??last('setTarget',h.id)?.target??h.next?.target??null;
     return{id:h.id,n:last('renameHabit',h.id)?.name??h.name,p:h.period,t:h.target,money:h.money,can:h.skippable,l:h.letter,c:COLOURS.includes(h.colour)?h.colour:'spare-2',since:sydney(new Date(h.createdAt)),per:pers.get(h.id),gone:!!h.archivedFrom||!!last('archiveHabit',h.id),next:want==h.target?null:want}});
   H=ALL.filter(h=>!h.gone);began=ALL.length?Math.min(...ALL.map(h=>h.since)):today;if(filt!='all'&&filt!='skips'&&!H.some(h=>h.id==filt))filt='all';
@@ -705,7 +707,7 @@ async function pump(){if(busy||demo||!conf||linking())return;clearTimeout(retry)
   if(failed){trouble=!res?navigator.onLine===false?'You are offline':'Cannot reach your Sheet':res.error=='invalid_window'?"Check this device's date":'The Sheet had a problem. Trying again';
     retry=setTimeout(pump,Math.min(6e4,3e3*2**again_++));if(q.entry&&about==q.entry.id)toast(`${by(q.entry.h)?.n||'Entry'} is not saved yet. Trying again`,'',null,q.entry.id);rebuild();return}
   again_=0;trouble='';
-  if(res.error=='unauthorised'){const k=read(KEY);if(k?.key&&k.url==conf.url&&k.key!=conf.key){conf=k;return pump()} // another tab has entered the PIN
+  if(res.error=='unauthorised'){const k=read(KEY);if(k?.key&&k.key!=conf.key){conf={url:HOME,key:k.key};return pump()} // another tab has entered the PIN
     trouble='This device needs the PIN';wipe();return askLink('This device was signed out. Enter the PIN to use it again.')}
   // Taps made hours apart reach the script seconds apart. This page already checked the real gap, so it only asks about other devices.
   if(res.error=='needs_confirmation'&&!q.body.confirmed&&[...base.values()].some(e=>e.h==q.entry.h&&sent.has(e.id)&&+e.ts==Date.parse(res.lastLoggedAt))){q.body.confirmed=true;store(q);return pump()}
@@ -730,31 +732,32 @@ function retire(i){const h=by(i);edit=null;release();send({action:'archiveHabit'
 
 /* ---- Connecting this device ----
    The script checks the PIN, never this page. The device makes a random token, the script accepts it with the PIN, and only
-   the token is kept here. The script's address can arrive in a link, after a #, so a new device only needs the PIN. */
+   the token is kept here. */
 if(top!=self){document.body.textContent='Open this page in its own tab.';return} // another site must not frame it
-const ADDR='habit-addr',GOOD=/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/;let pend={};
-const address=t=>{t=t.slice(t.indexOf('#')+1).trim();try{t=decodeURIComponent(t)}catch{}return GOOD.test(t)?t:''}; // a pasted link works too
-// A link never changes the address of a device that has one, or it could send this device's PIN and taps to someone else's script.
-function fromLink(){const u=address(location.hash);if(!u)return false;history.replaceState(null,'',location.pathname);if(!conf)write(ADDR,u);return!conf}
-fromLink();addEventListener('hashchange',()=>{if(fromLink())location.reload()});
-function askLink(problem){if(linking()){if(problem)$('lerr').textContent=problem;return}if($('pop').open)hide($('pop'),false);if($('sheet').open)hide($('sheet'),false);const url=conf?.url||read(ADDR)||'';
-  show($('link'),false,()=>{$('link').innerHTML=`<div class="ph"><h2 id="linkh">Enter your PIN</h2>${conf||demo?`<button class="ib sq" data-close aria-label="Close">${icon('x')}</button>`:''}</div><p class="muted">Once on each device. Your own script checks it.</p>
-  <form id="key2"><p class="lbl"><label for="code">PIN</label></p><input class="in" id="code" type="password" inputmode="numeric" maxlength="12" autocomplete="off"><details${url?'':' open'}><summary class="lbl">Web app address</summary><input class="in" id="url" aria-label="Web app address" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/…/exec" value="${esc(url)}"></details><p class="bad" id="lerr" role="alert">${esc(problem||'')}</p><div class="acts"><button class="btn go sq">Connect</button>${demo?'':conf?'<button type="button" class="btn plain sq" data-forget>Disconnect</button>':'<button type="button" class="btn plain sq" data-demo>Try sample data</button>'}</div></form>`;bend($('link'),16)});$(url?'code':'url').focus()}
-async function connect(typed,pin){const say=t=>{if($('lerr'))$('lerr').textContent=t},url=address(typed),inn=m=>m>90?`${Math.round(m/60)} hours`:m>1?`${m} minutes`:'a minute';
-  if(!url){say('The address should start with https://script.google.com and end with /exec.');$('link').querySelector('details').open=true;return $('url').focus()}
+// The script's address is public: the owner chose that so a new device only needs the PIN (2 Jan 2027). The script checks the PIN.
+const HOME='https://script.google.com/macros/s/AKfycbxq3IkAtufLXG-Td43sznU7YJvr4GwA021-19fPnI5pk7xCWrG36ORnBrmCA1560D1x/exec';let pend={};
+if(conf?.key)conf={url:HOME,key:conf.key};else conf=null; // a new deployment of the same script keeps its devices
+if(!demo&&location.hash)history.replaceState(null,'',location.pathname); // old setup links carried the address
+// Blur the page over made-up entries. The real ones are never sent to a device that has not entered the PIN.
+function lock(){if(locked)return;locked=true;document.body.className='locked';$('app').inert=true;base.clear();pers.clear();got.clear();shape='';sample()}
+function unlock(state){locked=false;base.clear();pers.clear();got.clear();shape='';take(state);$('app').inert=false;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{document.body.className='clearing';hide($('link'));setTimeout(()=>{if(!locked)document.body.className=''},700);pump()}))}
+function askLink(problem){if(linking()){if(problem)$('lerr').textContent=problem;return}if($('pop').open)hide($('pop'),false);if($('sheet').open)hide($('sheet'),false);
+  if(conf&&!locked&&!problem)return show($('link'),false,()=>{$('link').innerHTML=`<div class="ph"><h2 id="linkh">This device</h2><button class="ib sq" data-close aria-label="Close">${icon('x')}</button></div><p class="muted">Signed in. Signing out removes your habits from this device, and it will need the PIN again.</p><p class="bad" id="lerr" role="alert"></p><div class="acts"><button type="button" class="btn plain sq" data-forget>Sign out</button></div>`;bend($('link'),16)});
+  lock();show($('link'),false,()=>{$('link').innerHTML=`<div class="ph"><h2 id="linkh">Enter your PIN</h2></div>
+  <form id="key2"><input class="in" id="code" aria-labelledby="linkh" aria-describedby="lerr" type="password" inputmode="numeric" maxlength="12" autocomplete="off"><p class="bad" id="lerr" role="alert">${esc(problem||'')}</p><div class="acts"><button class="btn go sq">Unlock</button></div></form>`;bend($('link'),16)});$('code').focus()}
+async function connect(pin){const say=t=>{if($('lerr'))$('lerr').textContent=t},inn=m=>m>90?`${Math.round(m/60)} hours`:m>1?`${m} minutes`:'a minute';
   if(!/^\d{4,12}$/.test(pin)){say('Enter your PIN, 4 to 12 digits.');return $('code').focus()}
-  if(pend.url!=url)pend={url,key:newId()+newId()};const to=pend; // the same token on a retry, so a lost reply cannot pair twice
-  say('Connecting…');const b=$('key2').querySelector('.go');b.disabled=true;let res;try{res=await call({action:'pair',pin},to);if(res.ok)res=await call({action:'state'},to)}catch{res=null}b.disabled=false;
-  if(!res)return say('No answer from that address. Check your connection, and that the script is deployed with access set to Anyone.');
+  if(!pend.key)pend={url:HOME,key:newId()+newId()};const to=pend; // the same token on a retry, so a lost reply cannot pair twice
+  say('Unlocking…');const b=$('key2').querySelector('.go');b.disabled=true;let res;try{res=await call({action:'pair',pin},to);if(res.ok)res=await call({action:'state'},to)}catch{res=null}b.disabled=false;
+  if(!res)return say('No answer. Check your connection and try again. If it keeps happening, check that the script is deployed with access set to Anyone.');
   const why={wrong_pin:'That PIN is not right.'+(res.minutes?` Wait ${inn(res.minutes)} before trying again.`:''),locked:`Too many wrong PINs. Try again in ${inn(res.minutes)}.`,no_pin:'Add APP_PIN to Script Properties first.',unauthorised:'The script is an older version. Copy in the new files and deploy it again.',busy:'The script is busy. Try again.'}[res.error];
   if(!res.ok){say(why||'The script answered, but it could not read the Sheet. Run setup in the script, then try again.');return $('code').select()}
-  if(conf&&conf.url!=url){epoch++;base.clear();pers.clear();got.clear()} // waiting taps are kept: a new deployment has a new address
-  conf=to;pend={};write(KEY,conf);write(ADDR,null);$('code').value='';if(demo){location.hash='';location.reload();return}
-  trouble='';again_=0;take(res.state);write(CACHE,res.state);hide($('link'),false);pump()}
+  epoch++;conf=to;pend={};write(KEY,conf);$('code').value='';say('');trouble='';again_=0;write(CACHE,res.state);unlock(res.state)}
 // Hiding the page is not enough: Inspect Element could show it again. Waiting taps stay, to be saved once the PIN is entered.
 function wipe(){write(CACHE,null);base.clear();pers.clear();got.clear();habits=[];synced=0;if($('pop').open)hide($('pop'),false);if($('sheet').open)hide($('sheet'),false);hideToast();for(const i of['pop','sheet','tmsg'])$(i).textContent='';rebuild()}
-async function forget(){if(queue.some(q=>q.body.action!='state')&&!forget.sure){forget.sure=1;$('lerr').textContent='Some taps are not saved yet and will be lost. Press Disconnect again to go ahead.';return}
-  const told=call({action:'unpair'}).catch(()=>{});for(const q of[...queue])drop(q);for(const k of[KEY,CACHE,ADDR])write(k,null);epoch++;conf=null;await Promise.race([told,new Promise(r=>setTimeout(r,3000))]);location.reload()}
+async function forget(){if(queue.some(q=>q.body.action!='state')&&!forget.sure){forget.sure=1;$('lerr').textContent='Some taps are not saved yet and will be lost. Press Sign out again to go ahead.';return}
+  const told=call({action:'unpair'}).catch(()=>{});for(const q of[...queue])drop(q);for(const k of[KEY,CACHE])write(k,null);epoch++;conf=null;await Promise.race([told,new Promise(r=>setTimeout(r,3000))]);location.reload()}
 
 /* ---- Sample data, kept only in this page ---- */
 function sample(){const at=atTime;
@@ -773,9 +776,10 @@ function wake(){const late=t24(clock())>='18:00';if(late!=evening){evening=late;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return flushAims();if(demo)return wake();adopt();again_=0;if(Date.now()-synced>6e4)ask();wake();pump()});
 addEventListener('online',()=>{again_=0;pump()});addEventListener('pagehide',()=>flushAims());setInterval(()=>{if(!document.hidden)wake()},3e4);
 fit();
+if(demo||conf)document.body.className='';
 if(demo)sample();
 else{if(conf)adopt();const c=conf&&read(CACHE);if(c)try{take(c,true)}catch{write(CACHE,null)}
-  rebuild();layout();if(conf){if(!c)toast('Loading your habits…');sync()}else askLink()}
+  if(conf){rebuild();layout();if(!c)toast('Loading your habits…');sync()}else{layout();askLink()}}
 })();
 </script>
 </body>
