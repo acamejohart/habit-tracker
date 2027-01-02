@@ -1,45 +1,8 @@
 // Run with: node --test
-// Loads Code.gs against fake Google services. Nothing is sent.
+// Setup, the key check and alerts, against the fakes in fakes.mjs. Nothing is sent.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
-
-const source = readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
-const TOKEN = 'fake-token';
-
-function load({ props = {}, telegram = () => ({ ok: true, result: {} }) } = {}) {
-  const store = { TELEGRAM_TOKEN: TOKEN, ALERT_EMAIL: 'me@example.com', ...props };
-  const calls = [], mail = [];
-  let uuid = 0;
-  const context = vm.createContext({
-    console: { log() {}, error() {} },
-    PropertiesService: { getScriptProperties: () => ({
-      getProperty: k => store[k] ?? null,
-      setProperty: (k, v) => { store[k] = v; },
-    }) },
-    UrlFetchApp: { fetch: (url, options) => {
-      calls.push({ url, body: JSON.parse(options.payload) });
-      const body = telegram(url);
-      return { getResponseCode: () => (body.ok ? 200 : 429), getContentText: () => JSON.stringify(body) };
-    } },
-    MailApp: { sendEmail: (...args) => mail.push(args) },
-    Utilities: {
-      getUuid: () => `0000-${++uuid}`,
-      formatDate: (d, timeZone) => d.toLocaleString('sv-SE', { timeZone }),
-    },
-    ContentService: {
-      MimeType: { JSON: 'json' },
-      createTextOutput: text => ({ text, setMimeType() { return this; } }),
-    },
-  });
-  vm.runInContext(source, context);
-  const post = contents => JSON.parse(context.doPost({ postData: { contents } }).text);
-  return { context, store, calls, mail, post };
-}
-
-const chat = (id, type = 'private') => ({ message: { chat: { id, type } } });
-const updates = (...list) => () => ({ ok: true, result: list });
+import { load } from './fakes.mjs';
 
 test('ping with the right key returns the time', () => {
   const reply = load({ props: { API_KEY: 'k' } }).post('{"key":"k","action":"ping"}');
@@ -62,29 +25,42 @@ test('bad JSON and unknown actions return JSON errors', () => {
   assert.equal(JSON.parse(app.context.doPost(undefined).text).error, 'bad_request');
 });
 
-test('setup stores the chat and a key, and keeps both on a second run', () => {
-  const app = load({ telegram: updates(chat(42), chat(42), chat(-9, 'group')) });
+test('setup makes a key and one trigger, and keeps both on a second run', () => {
+  const app = load();
   app.context.setup();
-  assert.equal(app.store.TELEGRAM_CHAT_ID, '42');
   const key = app.store.API_KEY;
   assert.ok(key);
   app.context.setup();
   assert.equal(app.store.API_KEY, key);
-  assert.equal(app.calls.length, 1);
+  assert.deepEqual(app.triggers, ['checkAlerts']);
 });
 
-test('setup refuses to guess the chat', () => {
-  assert.throws(() => load({ telegram: updates() }).context.setup(), /Send your bot/);
-  assert.throws(() => load({ telegram: updates(chat(1), chat(2)) }).context.setup(), /More than one/);
+test('setup needs an email address first', () => {
+  assert.throws(() => load({ props: { ALERT_EMAIL: '' } }).context.setup(), /ALERT_EMAIL/);
 });
 
-test('a failed push is reported and the email still goes', () => {
-  const app = load({ props: { TELEGRAM_CHAT_ID: '42' }, telegram: () => ({ ok: false, description: 'Too Many Requests' }) });
-  assert.throws(() => app.context.testAlerts(), /429 Too Many Requests/);
+test('email goes through Google unless Resend is set up', () => {
+  const app = load();
+  app.context.testEmail();
   assert.equal(app.mail.length, 1);
+  assert.equal(app.calls.length, 0);
 });
 
-test('network errors never reveal the bot token', () => {
-  const app = load({ props: { TELEGRAM_CHAT_ID: '42' }, telegram: url => { throw new Error('Address unavailable: ' + url); } });
-  assert.throws(() => app.context.testAlerts(), err => /Address unavailable/.test(err.message) && !err.message.includes(TOKEN));
+const RESEND = { RESEND_API_KEY: 'fake-resend-key', RESEND_FROM: 'Habits <habits@example.com>' };
+
+test('Resend is used when it is set up', () => {
+  const app = load({ props: RESEND });
+  app.context.testEmail();
+  assert.equal(app.calls[0].headers.Authorization, 'Bearer fake-resend-key');
+  assert.deepEqual(app.calls[0].body.to, ['me@example.com']);
+  assert.equal(app.mail.length, 0);
+});
+
+test('Google takes over when Resend refuses or fails, and the key is never logged', () => {
+  for (const resend of [() => 429, () => { throw new Error('failed with fake-resend-key'); }]) {
+    const app = load({ props: RESEND, resend });
+    app.context.testEmail();
+    assert.equal(app.mail.length, 1);
+    assert.ok(!app.errors.join(' ').includes('fake-resend-key'));
+  }
 });

@@ -1,45 +1,33 @@
 /**
- * Habit tracker: connection test (build step 1).
+ * Habit tracker: setup, web entry point and alerts.
+ * Periods.gs holds the rules, Sheet.gs the storage and Api.gs the page's actions.
+ * All .gs files share one global scope.
  *
  * No secrets in this file: the repo is public. They live in Script Properties:
- *   TELEGRAM_TOKEN    you add it, from @BotFather
- *   ALERT_EMAIL       you add it, for backup alerts
- *   TELEGRAM_CHAT_ID  setup() fills it in
- *   API_KEY           setup() fills it in
+ *   ALERT_EMAIL     you add it: where reminders go
+ *   API_KEY         setup() fills it in; the page asks for it once per device
+ *   RESEND_API_KEY  optional, with RESEND_FROM: send through Resend instead of Google
+ * The script keeps its own notes there too: SHEET_READY, LAST_ALERT_DAY and LAST_CHECK.
  */
 
 const TIMEZONE = 'Australia/Sydney';
 
-/** Run once, after adding the two properties and sending your bot a message. */
+/** Run once, after adding ALERT_EMAIL. Safe to run again: it only adds what is missing. */
 function setup() {
   const props = PropertiesService.getScriptProperties();
   requireProp_('ALERT_EMAIL');
+  setupSheet_();
   if (!props.getProperty('API_KEY')) {
     props.setProperty('API_KEY', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
   }
-  if (!props.getProperty('TELEGRAM_CHAT_ID')) {
-    props.setProperty('TELEGRAM_CHAT_ID', findChatId_());
-  }
-  console.log('Setup complete. Now run testAlerts.');
+  installTrigger_();
+  console.log('Setup complete. Now run testEmail.');
 }
 
-/** Sends one push and one email. Fails loudly if either does. */
-function testAlerts() {
-  const time = sydneyTime_(new Date());
-  const errors = [];
-  try {
-    sendPush_('Habit tracker: test push, ' + time);
-    console.log('Push sent.');
-  } catch (err) {
-    errors.push('Push: ' + err.message);
-  }
-  try {
-    sendEmail_('Habit tracker: test email', 'Sent at ' + time);
-    console.log('Email sent.');
-  } catch (err) {
-    errors.push('Email: ' + err.message);
-  }
-  if (errors.length) throw new Error(errors.join(' | '));
+/** Sends one email now. */
+function testEmail() {
+  const sender = sendEmail_('Habit tracker: test email', 'Sent at ' + sydneyTime_(new Date()));
+  console.log('Email sent with ' + sender + '.');
 }
 
 /**
@@ -48,62 +36,55 @@ function testAlerts() {
  * as a misleading CORS failure.
  */
 function doPost(e) {
+  const receivedAt = new Date();
+  let request;
   try {
-    return json_(handle_(JSON.parse(e.postData.contents)));
+    request = JSON.parse(e.postData.contents);
+  } catch (err) {
+    // The parser's message can quote the body, which holds the key.
+    console.error('The request was not valid JSON.');
+    return json_({ ok: false, error: 'bad_request' });
+  }
+  try {
+    return json_(handle_(request, receivedAt));
   } catch (err) {
     console.error(err);
-    return json_({ ok: false, error: 'bad_request' });
+    return json_({ ok: false, error: 'server_error' });
   }
 }
 
-function handle_(request) {
+function handle_(request, receivedAt) {
   if (!request || request.key !== requireProp_('API_KEY')) {
     return { ok: false, error: 'unauthorised' };
   }
   if (request.action === 'ping') {
     return { ok: true, sydneyTime: sydneyTime_(new Date()) };
   }
-  return { ok: false, error: 'unknown_action' };
+  return api_(request, receivedAt);
 }
 
-function sendPush_(text) {
-  telegram_('sendMessage', { chat_id: requireProp_('TELEGRAM_CHAT_ID'), text: text });
-}
-
+/** Uses Resend if it is set up, and Google's own mail if it is not or if it fails. */
 function sendEmail_(subject, body) {
-  MailApp.sendEmail(requireProp_('ALERT_EMAIL'), subject, body);
-}
-
-/** Uses the one private chat that has messaged the bot. Refuses to guess between several. */
-function findChatId_() {
-  const ids = telegram_('getUpdates', {})
-    .map(update => update.message && update.message.chat)
-    .filter(chat => chat && chat.type === 'private')
-    .map(chat => String(chat.id));
-  const unique = Array.from(new Set(ids));
-  if (unique.length === 0) throw new Error('Send your bot any message in Telegram, then run setup again.');
-  if (unique.length > 1) throw new Error('More than one person has messaged this bot. Set TELEGRAM_CHAT_ID by hand.');
-  return unique[0];
-}
-
-function telegram_(method, payload) {
-  const token = requireProp_('TELEGRAM_TOKEN');
-  let status, body;
-  try {
-    const response = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, {
-      method: 'post',
-      contentType: 'application/json',
-      payload: JSON.stringify(payload),
-      muteHttpExceptions: true,
-    });
-    status = response.getResponseCode();
-    body = JSON.parse(response.getContentText());
-  } catch (err) {
-    // Network errors can quote the URL, which contains the token.
-    throw new Error('Telegram ' + method + ' failed: ' + String(err.message).split(token).join('[token]'));
+  const props = PropertiesService.getScriptProperties(), to = requireProp_('ALERT_EMAIL');
+  const key = props.getProperty('RESEND_API_KEY'), from = props.getProperty('RESEND_FROM');
+  if (key && from) {
+    try {
+      const response = UrlFetchApp.fetch('https://api.resend.com/emails', {
+        method: 'post',
+        contentType: 'application/json',
+        headers: { Authorization: 'Bearer ' + key },
+        payload: JSON.stringify({ from: from, to: [to], subject: subject, text: body }),
+        muteHttpExceptions: true,
+      });
+      const status = response.getResponseCode();
+      if (status >= 200 && status < 300) return 'Resend';
+      console.error('Resend refused the email (' + status + '). Using Google instead.');
+    } catch (err) {
+      console.error('Resend could not be reached. Using Google instead.');
+    }
   }
-  if (!body.ok) throw new Error('Telegram ' + method + ' failed: ' + status + ' ' + body.description);
-  return body.result;
+  MailApp.sendEmail(to, subject, body);
+  return 'Google';
 }
 
 function requireProp_(name) {
