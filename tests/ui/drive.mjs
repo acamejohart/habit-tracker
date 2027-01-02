@@ -1,5 +1,6 @@
 // Browser checks in headless Chrome (macOS path), no packages. Nothing is sent anywhere.
 //   node tests/ui/inter.mjs prototype.html /tmp/shots        (also bugs, motion and parts)
+//   The real page's sample data: 'index.html#demo'. Saving and bad connections: app.mjs and offline.mjs with index.html
 //   node tests/ui/six.mjs takes sizes too, like this one:
 //   node tests/ui/sizes.mjs prototype.html /tmp/shots '[[390,664],[1440,900]]'
 import {spawn} from 'node:child_process';import {writeFileSync,mkdtempSync,mkdirSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {pathToFileURL} from 'node:url';

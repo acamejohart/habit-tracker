@@ -365,13 +365,13 @@ const icon=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${
 const DAY=864e5,DN=d=>Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/DAY),mon=n=>n-((n+3)%7);
 const TZ='Australia/Sydney',dayF=new Intl.DateTimeFormat('en-CA',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit'}),clockF=new Intl.DateTimeFormat('en-GB',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const num=iso=>Date.parse(iso+'T00:00:00Z')/DAY,iso=n=>new Date(n*DAY).toISOString().slice(0,10),sydney=d=>num(dayF.format(d)); // days are numbered in Sydney time, wherever the device is
-let today=sydney(new Date());const anchor=num('2027-01-04');
+let skew=0;const clock=()=>new Date(Date.now()+skew);let today=sydney(clock());const anchor=num('2027-01-04');
 const fmt=(n,o)=>new Date(n*DAY).toLocaleDateString('en-AU',{timeZone:'UTC',...o});
 const lab=n=>fmt(n,{day:'numeric',month:'short'}),long=n=>fmt(n,{weekday:'long',day:'numeric',month:'long'});
 const t24=d=>clockF.format(d),tm=d=>{const[h,m]=t24(d).split(':');return(h%12||12)+':'+m+(h<12?'\u00a0am':'\u00a0pm')}; // 24-hour only where space is tight
 const P={d:['Today','today','tomorrow'],w:['This week','this week','next week'],f:['This fortnight','this fortnight','next fortnight']};
 const COLOURS=['maths','quant','gym','run','save','cook','invest','spare-1','spare-2','spare-3'];
-const demo=location.hash=='#demo';let conf=null,queue=[],trouble='',synced=0,info={};const got=new Set(),aims=new Map(),lost=[];try{conf=JSON.parse(localStorage.getItem('habit-link'))}catch{}
+const demo=location.hash=='#demo';let conf=null,queue=[],trouble='',synced=0,info={};const got=new Set(),aims=new Map();try{conf=JSON.parse(localStorage.getItem('habit-link'))}catch{}
 let H=[],ALL=[],L=[],off=0,six=false,filt='all',began=today; // H: habits in use. ALL adds removed ones, for the calendar. L: entries
 const by=i=>ALL.find(h=>h.id==i),usd=v=>'$'+(v%1?v.toFixed(2):v);
 
@@ -386,24 +386,25 @@ function stat(h){const e=mine(h),skips=e.filter(x=>x.skip),done=e.filter(x=>!x.s
 const mark=(h,skip)=>`<span class="mark${skip?' skip':''}" style="--c:var(--${h.c})" aria-hidden="true">${esc(h.l)}</span>`;
 
 /* ---- Toast ---- */
-let tt;
-function toast(msg,label,fn){$('tmsg').textContent=msg;const b=$('tbtn');b.hidden=!label;b.textContent=label||'';b.onclick=()=>{const kb=document.activeElement==b;hideToast();fn&&fn();if(kb)document.querySelector(`[data-tap="${lastH}"]`)?.focus({preventScroll:true})};$('toast').classList.add('open');arm()}
-let lastH;const arm=()=>{clearTimeout(tt);tt=setTimeout(()=>$('toast').matches(':hover,:focus-within')?arm():hideToast(),8000)};
+let tt,about=null,sticky=false;
+function toast(msg,label,fn,id=null,stay=false){about=id;sticky=stay;$('tmsg').textContent=msg;const b=$('tbtn');b.hidden=!label;b.textContent=label||'';b.onclick=()=>{const kb=document.activeElement==b;hideToast();fn&&fn();if(kb)document.querySelector(`[data-tap="${lastH}"]`)?.focus({preventScroll:true})};$('toast').classList.add('open');arm()}
+let lastH;const arm=()=>{clearTimeout(tt);if(sticky)return;tt=setTimeout(()=>$('toast').matches(':hover,:focus-within')?arm():hideToast(),8000)};
 const hideToast=()=>$('toast').classList.remove('open');
 
 /* ---- Logging ---- */
 const newId=()=>{const b=crypto.getRandomValues(new Uint8Array(16));return[...b].map(x=>x.toString(16).padStart(2,'0')).join('')};
-const logged=(h,e)=>toast(e.skip?`${h.n} skipped: ${e.skip}`:`${h.n}${e.amt?' '+usd(e.amt):''} logged at ${tm(e.ts)}`,'Undo',()=>undo(e.id));
-function log(h,amt,skip,confirmed){const e={id:newId(),h:h.id,n:sydney(new Date()),ts:new Date(),amt:amt||undefined,skip:skip||undefined};lastH=h.id;
+const logged=(h,e)=>toast(e.skip?`${h.n} skipped: ${e.skip}`:`${h.n}${e.amt?' '+usd(e.amt):''} logged at ${tm(e.ts)}`,'Undo',()=>undo(e.id),e.id);
+function log(h,amt,skip,confirmed){const e={id:newId(),h:h.id,n:sydney(clock()),ts:clock(),amt:amt||undefined,skip:skip||undefined};lastH=h.id;
   send({action:skip?'skip':'log',id:e.id,habitId:h.id,...(skip?{reason:skip}:amt?{amount:amt}:{}),...(confirmed?{confirmed:true}:{})},{entry:e});
-  demo?logged(h,e):toast(`Saving ${h.n}…`,'Undo',()=>undo(e.id))}
-function undo(i){const q=queue.find(o=>o.entry?.id==i);if(q&&!q.tried){queue.splice(queue.indexOf(q),1);keepQueue();rebuild()}else send({action:'remove',id:i},{undo:i});toast('Removed')}
+  demo?logged(h,e):toast(`Saving ${h.n}…`,'Undo',()=>undo(e.id),e.id)}
+function undo(i){const q=queue.find(o=>o.entry?.id==i);if(q&&!q.tried){drop(q);rebuild()}else send({action:'remove',id:i},{undo:i});toast('Removed')}
 function tap(h,ev){const last=mine(h).filter(e=>!e.skip).pop();
-  if(!h.t||h.money||(h.p=='d'&&stat(h).state=='met'))return last&&Date.now()-last.ts<400?0:openPop({k:'habit',id:h.id},ev);
+  if(!h.t||h.money||(h.p=='d'&&stat(h).state=='met'))return last&&Math.abs(clock()-last.ts)<400?0:openPop({k:'habit',id:h.id},ev);
   guarded(h)}
 function guarded(h,skip){const last=mine(h).filter(e=>!!e.skip==!!skip).pop();lastH=h.id;
-  if(last&&Date.now()-last.ts<6e4)return again(h,last.ts,()=>log(h,0,skip,true),skip);
+  if(last&&clock()-last.ts<6e4)return again(h,last.ts,()=>log(h,0,skip,true),skip);
   log(h,0,skip)}
+function pay(h,v){const last=mine(h).filter(e=>e.amt==v).pop();lastH=h.id;last&&clock()-last.ts<6e4?again(h,last.ts,()=>log(h,v,'',true)):log(h,v)}
 const again=(h,ts,fn,skip)=>toast(`${h.n} already ${skip?'skipped':'logged'} at ${tm(ts)}`,skip?'Skip again':'Add another',fn);
 
 /* ---- Tiles are updated in place, so focus and motion survive ---- */
@@ -462,8 +463,8 @@ function drawCal(){const keep=document.activeElement?.closest?.('#app [data-k]')
 
 /* One habit's marks for a day: what was logged, then what is still missing. Daily habits keep the same place every day. */
 function daily(h,n){const j=judge(h,n),gone=j.state=='missed'?'miss':n==today&&j.state=='open'?'open':'';
-  if(h.money||h.t>3)return j.got||j.sk||gone?sym(h,j.state=='met'||j.state=='off'?'':MK[j.state]):'';
-  return j.es.map(e=>mark(h,e.skip)).join('')+(gone?sym(h,gone).repeat(h.t-j.got-j.sk):'')}
+  if(h.money||j.t>3)return j.got||j.sk||gone?sym(h,j.state=='met'||j.state=='off'?'':MK[j.state]):'';
+  return j.es.map(e=>mark(h,e.skip)).join('')+(gone?sym(h,gone).repeat(Math.max(0,j.t-j.got-j.sk)):'')}
 const span=(a,z)=>lab(a)+' – '+lab(z);
 // "3 of 5 met": skips that saved a target are counted and named. Habits with nothing to judge are left out.
 function tally(js){const c=k=>js.filter(x=>x[1].state==k).length,ok=c('met')+c('skipped'),open=c('open');return{ok,sk:c('skipped'),open,miss:c('missed'),n:ok+c('missed')+open}}
@@ -548,14 +549,20 @@ function bend(el,blur=7){if(!canBend)return;const w=el.offsetWidth,h=el.offsetHe
 function bendAll(){if(!canBend)return;$('lenses').innerHTML='';document.querySelectorAll('#app .glass:not(#six)').forEach(e=>bend(e,e.classList.contains('face')||e.id=='week'?5:3))}
 
 function drawSkips(){const m=iso(today).slice(0,7),sk=ALL.filter(h=>h.can).map(h=>[h.n,L.filter(e=>e.h==h.id&&e.skip&&iso(e.n).startsWith(m)).length]).filter(x=>x[1]);
-  const o=[],bad=t=>`<span class="bad">${esc(t)}</span>`,unsaved=queue.filter(q=>q.body.action!='state'&&q.tried&&trouble).length;
-  if(unsaved)o.push(bad(`${unsaved} not saved yet. Trying again`));else if(trouble)o.push(bad(trouble));
+  const o=[],bad=t=>`<span class="bad">${esc(t)}</span>`,waiting=queue.filter(q=>q.body.action!='state'&&!q.late),unsaved=trouble?waiting.length:0;
+  if(unsaved)o.push(bad(waiting.some(q=>!q.stored)?`${unsaved} not saved. Keep this page open`:`${unsaved} not saved yet. Trying again`));else if(trouble)o.push(bad(trouble));
   if(!demo&&synced){const c=info.lastCheck&&new Date(info.lastCheck);
-    if(!c)o.push(bad('Reminders have never run'));else if(Date.now()-c>36e5)o.push(bad(`Reminders stopped ${sydney(c)==today?'at '+tm(c):lab(sydney(c))}`));else if(!unsaved)o.push(`Reminders checked ${tm(c)}`);
+    if(!c)o.push(bad('Reminders have never run'));else if(info.at-c>36e5)o.push(bad(`Reminders stopped ${sydney(c)==today?'at '+tm(c):lab(sydney(c))}`));else if(!unsaved)o.push(`Reminders checked ${tm(c)}`);
     if(info.unreadable)o.push(bad(`${info.unreadable} Sheet ${info.unreadable>1?'rows':'row'} unreadable`))}
   if(o.length<2)o.unshift(esc(sk.length?'Skipped this month: '+sk.map(x=>x[0]+' '+x[1]).join(', '):demo?'Sample data':'No skips this month'));
   $('skips').innerHTML=o.slice(0,2).join('<br>')}
-function draw(){drawTiles();drawCal();drawSkips();if($('pop').open)drawPop()}
+let dirty=false;
+function draw(){drawTiles();drawCal();drawSkips();menus()}
+// A reply can arrive while a menu is in use: keep what was typed, the caret, the focus and any hold in progress
+function menus(){if(document.querySelector('.holding')){dirty=true;return}dirty=false;
+  if($('pop').open&&!$('pop').inert)keeping($('pop'),drawPop);if($('sheet').open&&!$('sheet').inert)keeping($('sheet'),drawSheet)}
+function keeping(box,fn){const a=box.contains(document.activeElement)?document.activeElement:null,sel=a&&(a.id?'#'+a.id:Object.entries(a.dataset).map(([k,v])=>`[data-${k}="${CSS.escape(v)}"]`).join('')),caret=a?.id&&a.type=='text'?[a.selectionStart,a.selectionEnd]:null,typed=[...box.querySelectorAll('input')].map(i=>[i.id,i.value]),top=box.scrollTop;
+  fn();for(const[i,v]of typed)if($(i))$(i).value=v;box.scrollTop=top;const b=sel&&box.querySelector(sel);if(b){b.focus({preventScroll:true});if(caret&&b.setSelectionRange)b.setSelectionRange(...caret)}}
 function layout(){fit();$('app').style.setProperty('--strip',$('week').offsetHeight+'px');if(!six)drawSix(mon(today)+off*7-35);drawCal();bendAll()}
 
 /* ---- Menus ---- */
@@ -615,7 +622,7 @@ function pick(f,motion){filt=f;search(false,motion);drawCal()}
 /* ---- Press feedback and holds ---- */
 let opened,pressed,pressAt,holdT,held=false;
 const release=()=>{if(pressed){const p=pressed;pressed=null;setTimeout(()=>p.classList.remove('press'),Math.max(0,110-(Date.now()-pressAt)))}
-  clearTimeout(holdT);document.querySelector('.holding')?.classList.remove('holding')};
+  clearTimeout(holdT);document.querySelector('.holding')?.classList.remove('holding');if(dirty)setTimeout(menus,0)};
 document.addEventListener('pointerdown',ev=>{if(ev.button||!ev.isPrimary)return;held=false;const b=ev.target.closest('.sq,.log,.hold');if(!b||b.disabled)return;
   if(b.dataset.hold||b.dataset.arch){b.classList.add('holding');b.setPointerCapture(ev.pointerId);holdT=setTimeout(()=>{if(!b.isConnected||b.closest('dialog').inert)return;held=true;b.dataset.arch?retire(b.dataset.arch):remove(b.dataset.hold)},700)}
   else if(!b.classList.contains('hold')){pressed=b;pressAt=Date.now();b.classList.add('press')}});
@@ -645,7 +652,7 @@ document.addEventListener('click',ev=>{
   else if(d.week||d.fort)openPop({k:'week',n:+(d.week||d.fort),fort:!!d.fort},ev)
   else if(d.add){const h=by(d.add);hide($('pop'),motion);guarded(h)}
   else if(d.skip){const h=by(view.id);hide($('pop'),motion);guarded(h,d.skip)}
-  else if(d.left){const h=by(view.id);hide($('pop'),motion);log(h,+d.left)}
+  else if(d.left){const h=by(view.id);hide($('pop'),motion);pay(h,+d.left)}
   else if(d.hold){if(!held){view.ask=d.hold;drawPop();$('pop').querySelector('[data-del]').focus()}held=false}
   else if(d.del)remove(d.del)
   else if(d.keep){const a=view.ask;view.ask=null;drawPop();$('pop').querySelector(`[data-hold="${a}"]`).focus()}
@@ -658,7 +665,7 @@ document.addEventListener('click',ev=>{
   else if('demo'in d){location.hash='demo';location.reload()}
   else if('forget'in d)forget()});
 document.addEventListener('submit',ev=>{ev.preventDefault();
-  if(ev.target.id=='money'){const v=Math.round(+$('amt').value.replace(/[$,\s]/g,'')*100)/100;if(!(v>0&&v<1e5)){$('amt').focus();$('amt').setCustomValidity('Enter an amount from $0.01 to $99,999');$('amt').reportValidity();return}const h=by(view.id);hide($('pop'));log(h,v)}
+  if(ev.target.id=='money'){const v=Math.round(+$('amt').value.replace(/[$,\s]/g,'')*100)/100;if(!(v>0&&v<1e5)){$('amt').focus();$('amt').setCustomValidity('Enter an amount from $0.01 to $99,999');$('amt').reportValidity();return}const h=by(view.id);hide($('pop'));pay(h,v)}
   else if(ev.target.id=='ren'){const n=$('rn').value.trim(),h=by(edit.id);if(!n)return $('rn').focus();edit=null;if(n!=h.n)send({action:'renameHabit',habitId:h.id,name:n},{note:`Renamed to ${n}`});drawSheet()}
   else if(ev.target.id=='key2')connect($('url').value.trim(),$('code').value.trim())
   else{const n=$('nm').value.trim();if(!n)return $('nm').focus();if(active()>=10)return full();
@@ -677,7 +684,7 @@ document.addEventListener('input',ev=>{if(ev.target.id=='q')drawFilter();if(ev.t
 $('q').addEventListener('keydown',ev=>{if(ev.key=='Enter'){const f=$('results').querySelector('[data-f]');if(f)pick(f.dataset.f,false)}});
 document.addEventListener('keydown',ev=>{held=false;const pb=ev.target.closest?.('[data-per]');if(pb&&/^Arrow/.test(ev.key)){ev.preventDefault();const o=['d','w','f'],n=o[(o.indexOf(pb.dataset.per)+(/Right|Down/.test(ev.key)?1:2))%3];setPer(n,false);$('pd').querySelector(`[data-per=${n}]`).focus()}if(ev.key=='Enter'&&ev.repeat&&ev.target.closest('button'))ev.preventDefault();if(ev.key=='Escape'&&$('search').classList.contains('open')){ev.preventDefault();search(false,false)}});
 for(const i of['pop','sheet','link'])$(i).addEventListener('cancel',ev=>{ev.preventDefault();if(i!='link'||demo||conf)hide($(i),false)});
-$('link').addEventListener('close',()=>{if(!demo&&!conf)askLink()}); // browsers may close a dialog on Escape regardless
+$('link').addEventListener('close',()=>{if(demo)return;conf?pump():askLink()}); // browsers may close a dialog on Escape regardless
 let rz;addEventListener('resize',()=>{cancelAnimationFrame(rz);rz=requestAnimationFrame(()=>{layout();if($('pop').open&&!$('pop').inert){const r=document.querySelector(view.back)?.getBoundingClientRect();if(r?.width){view.at={top:r.top,bottom:r.bottom,cx:r.left+r.width/2,cy:r.top+r.height/2};place()}else hide($('pop'),false)}})});
 
 $('prev').innerHTML=icon('left');$('next').innerHTML=icon('right');$('exp').innerHTML=icon('grow');
@@ -685,63 +692,77 @@ $('prev').innerHTML=icon('left');$('next').innerHTML=icon('right');$('exp').inne
 /* ---- Store ----
    `base` and `habits` are what the Sheet last said. Anything still in the queue is laid on top, so the page
    answers a tap at once and a failed save is never shown as done for good. */
-const KEY='habit-link',QUEUE='habit-queue',CACHE='habit-cache';
-const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},write=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const KEY='habit-link',ITEM='habit-q:',CACHE='habit-cache';
+const read=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},write=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
 const base=new Map(),pers=new Map();let habits=[],shape='';
 function take(st,cached){const from=num(st.from),to=num(st.to),f0=anchor+Math.floor((num(st.sydneyDate)-anchor)/14)*14;
   for(const[i,e]of base)if((e.n>=from&&e.n<=to)||(e.n>=f0&&e.n<f0+14))base.delete(i);
-  for(const e of st.entries)base.set(e.id,{id:e.id,h:e.habitId,n:num(e.date),ts:new Date(e.at),amt:e.amount??undefined,skip:e.skip||undefined});
-  habits=st.habits;for(const h of habits){if(!pers.has(h.id))pers.set(h.id,new Map());for(const p of[...h.periods,h.current])pers.get(h.id).set(num(p.start),{...p,a:num(p.start)})}
+  const safe=i=>/^[\w-]{1,64}$/.test(i),odd=st.habits.filter(h=>!safe(h.id)).length+st.entries.filter(e=>!safe(e.id)).length; // ids edited by hand are never put in the page
+  for(const e of st.entries)if(safe(e.id))base.set(e.id,{id:e.id,h:e.habitId,n:num(e.date),ts:new Date(e.at),amt:e.amount??undefined,skip:e.skip||undefined});
+  habits=st.habits.filter(h=>safe(h.id));for(const h of habits){if(!pers.has(h.id))pers.set(h.id,new Map());for(const p of[...h.periods,h.current])pers.get(h.id).set(num(p.start),{...p,a:num(p.start)})}
   for(let w=mon(from);w<=to;w+=7)got.add(w);
-  info={lastCheck:st.lastCheck,unreadable:st.unreadableRows};if(!cached)synced=Date.now();rebuild()}
+  info={lastCheck:st.lastCheck,unreadable:st.unreadableRows+odd,at:new Date(st.serverTime)};if(!cached){synced=Date.now();const k=info.at-Date.now();skew=Math.abs(k)>3e4?k:0;roll()}rebuild()}
+function roll(){const n=sydney(clock());if(n==today)return false;today=n;off=0;stop=null;shape='';return true}
 function rebuild(){const gone=new Set(queue.filter(q=>q.body.action=='remove').map(q=>q.body.id));
-  L=[...base.values()];for(const q of queue)if(q.entry&&!base.has(q.entry.id))L.push(q.entry);L=L.filter(e=>!gone.has(e.id));
+  L=[...base.values()];for(const q of queue)if(q.entry&&!q.late&&!base.has(q.entry.id))L.push(q.entry);const known=new Set(habits.map(h=>h.id));L=L.filter(e=>!gone.has(e.id)&&known.has(e.h));
   const last=(a,i)=>queue.findLast(q=>q.body.action==a&&q.body.habitId==i)?.body;
   ALL=habits.map(h=>{const want=aims.get(h.id)?.v??last('setTarget',h.id)?.target??h.next?.target??null;
     return{id:h.id,n:last('renameHabit',h.id)?.name??h.name,p:h.period,t:h.target,money:h.money,can:h.skippable,l:h.letter,c:COLOURS.includes(h.colour)?h.colour:'spare-2',since:sydney(new Date(h.createdAt)),per:pers.get(h.id),gone:!!h.archivedFrom||!!last('archiveHabit',h.id),next:want==h.target?null:want}});
   H=ALL.filter(h=>!h.gone);began=ALL.length?Math.min(...ALL.map(h=>h.since)):today;if(filt!='all'&&filt!='skips'&&!H.some(h=>h.id==filt))filt='all';
   const now=JSON.stringify(H.map(h=>[h.id,h.n,h.p,h.c,h.l]));if(now!=shape){shape=now;if(view?.k=='habit'&&$('pop').open&&!H.some(h=>h.id==view.id))hide($('pop'),false);const f=document.activeElement?.dataset?.tap;buildTiles();drawTiles();layout();if(f)document.querySelector(`[data-tap="${f}"]`)?.focus({preventScroll:true})}
-  draw();drawFilter2();if($('sheet').open&&!$('sheet').inert)drawSheet()}
+  draw();drawFilter2()}
 const drawFilter2=()=>{if(!$('search').classList.contains('open'))drawFilter()};
 
 /* ---- Saving: one request at a time, in order, each with its own id so a retry cannot log twice ---- */
 const ERR={too_many_active:'Ten habits is the limit. A paused habit frees its place next period.',name_taken:'You already have a habit with that name.',invalid_name:'That name cannot be used.',period_closed:'That period is closed, so it cannot be changed.',habit_archived:'That habit was removed.',habit_not_found:'That habit is no longer in the Sheet.',no_letter_left:'There are no letters left for a new habit.',invalid_amount:'That amount cannot be saved.',entry_unreadable:'That row in the Sheet was edited and cannot be read.'};
 const around=()=>{const end=mon(today)+off*7+6;return{from:iso(end-55),to:iso(end+14)}};
-const keepQueue=()=>{if(!demo)write(QUEUE,queue.filter(q=>q.body.action!='state').map(q=>({...q,busy:undefined})))};
-function send(body,more={}){if(demo)return pretend(body,more);queue.push({body,day:today,...more});keepQueue();rebuild();pump()}
-function sync(){if(demo||!conf)return;const q=queue.findLast(q=>q.body.action=='state'&&!q.busy);if(!q)queue.push({body:{action:'state'},day:today});pump()}
-function need(a,z){if(demo||!conf||!synced)return;for(let w=mon(a);w<=z;w+=7)if(!got.has(w)&&w+6>=began&&w<=mon(today))return sync()}
+let seq=0;const sent=new Set();
+const store=q=>{if(!demo&&q.body.action!='state')q.stored=write(ITEM+q.key,{...q,busy:undefined})},drop=q=>{const i=queue.indexOf(q);if(i>=0)queue.splice(i,1);if(q.key)write(ITEM+q.key,null)};
+function adopt(){const o=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(ITEM)&&!queue.some(q=>ITEM+q.key==k)){const q=read(k);if(q?.body)o.push(q)}}}catch{}
+  for(const q of o){if(q.entry)q.entry.ts=new Date(q.entry.ts);q.tried=true;queue.push(q)}if(o.length)queue.sort((a,b)=>(a.at||0)-(b.at||0)||a.seq-b.seq)}
+function send(body,more={}){roll();if(demo)return pretend(body,more);const q={body,day:today,key:newId(),at:Date.now(),seq:seq++,...more};queue.push(q);store(q);rebuild();pump()}
+function ask(){if(!queue.some(q=>q.body.action=='state'&&!q.busy))queue.push({body:{action:'state'}})}
+function sync(){if(demo||!conf)return;ask();pump()}
+function need(a,z){if(demo||!conf||!synced)return;for(let w=mon(a);w<=z;w+=7)if(!got.has(w)&&w+6>=began&&w<=mon(today)){ask();if(!again_)setTimeout(pump);return}}
 async function call(body,to=conf){const r=await fetch(to.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,key:to.key}),credentials:'omit',signal:AbortSignal.timeout(30000)});return r.json()}
 let busy=false,again_=0,retry;
-async function pump(){if(busy||demo||!conf)return;clearTimeout(retry);
-  // A tap that missed its day must not be saved as today's. It may have arrived with its reply lost, so ask the Sheet first.
-  const late=queue.filter(q=>q.day!=today&&q.body.action!='state');if(late.length){queue=queue.filter(q=>!late.includes(q));lost.push(...late.filter(q=>q.entry));keepQueue();if(!queue.some(q=>q.body.action=='state'))queue.push({body:{action:'state'},day:today})}
-  const q=queue[0];if(!q)return;busy=true;q.busy=true;q.tried=true;keepQueue();let res;
+const linking=()=>$('link').open&&!$('link').inert;let epoch=0;
+async function pump(){if(busy||demo||!conf||linking())return;clearTimeout(retry);if(roll())rebuild();
+  // A tap that missed its day must not be saved as today's. It may have arrived with its reply lost, so ask the Sheet before saying so.
+  for(const q of queue)if(q.entry&&!q.late&&q.day!=today){q.late=true;store(q);ask()}
+  const q=queue.find(q=>!q.late);if(!q)return;
+  if(q.stored&&read(ITEM+q.key)==null){queue.splice(queue.indexOf(q),1);ask();return pump()} // another tab has dealt with it
+  busy=true;q.busy=true;q.tried=true;store(q);const mark=epoch;let res;
   try{res=await call({...q.body,...around()})}catch{res=null}
-  busy=false;q.busy=false;
-  if(!res||['server_error','busy','bad_request'].includes(res.error)){trouble=res?'The Sheet had a problem. Trying again':navigator.onLine===false?'You are offline':'Cannot reach your Sheet';
-    retry=setTimeout(pump,Math.min(6e4,3e3*2**again_++));if(again_==1&&q.entry)toast(`${by(q.entry.h)?.n||'Entry'} is not saved yet. Trying again`);rebuild();return}
+  busy=false;q.busy=false;if(mark!=epoch)return pump();
+  const failed=!res||['server_error','busy','bad_request','invalid_window','unknown_action'].includes(res.error)||(!res.ok&&q.body.action=='state'&&res.error!='unauthorised');
+  if(failed){trouble=!res?navigator.onLine===false?'You are offline':'Cannot reach your Sheet':res.error=='invalid_window'?"Check this device's date":'The Sheet had a problem. Trying again';
+    retry=setTimeout(pump,Math.min(6e4,3e3*2**again_++));if(q.entry&&about==q.entry.id)toast(`${by(q.entry.h)?.n||'Entry'} is not saved yet. Trying again`,'',null,q.entry.id);rebuild();return}
   again_=0;trouble='';
   if(res.error=='unauthorised'){trouble='The key was refused';rebuild();return askLink('That key was refused. Check it in Script Properties.')}
-  queue.splice(queue.indexOf(q),1);keepQueue();
-  if(res.ok){take(res.state);if(off==0)write(CACHE,res.state);
-    for(const o of lost.splice(0))if(!base.has(o.entry.id))toast(`${by(o.entry.h)?.n||'An entry'} was not saved on ${lab(o.entry.n)}, and that day has closed`);
-    if(q.entry){const e=base.get(q.entry.id);if(e&&$('tmsg').textContent.match(/^Saving|not saved yet/))logged(by(e.h),e)}
-    if(q.note){$('serr')&&($('serr').textContent=q.note);if(!$('sheet').open)toast(q.note)}
+  // Taps made hours apart reach the script seconds apart. This page already checked the real gap, so it only asks about other devices.
+  if(res.error=='needs_confirmation'&&!q.body.confirmed&&[...base.values()].some(e=>e.h==q.entry.h&&sent.has(e.id)&&+e.ts==Date.parse(res.lastLoggedAt))){q.body.confirmed=true;store(q);return pump()}
+  drop(q);
+  if(res.ok){if(q.entry)sent.add(q.entry.id);take(res.state);if(off==0)write(CACHE,res.state);missed();
+    const e=q.entry&&base.get(q.entry.id);if(e&&about==e.id&&by(e.h))logged(by(e.h),e);
+    if(q.note){if($('serr'))$('serr').textContent=q.note;if(!$('sheet').open)toast(q.note)}
   }else{rebuild();const h=by(q.entry?.h);
-    if(res.error=='needs_confirmation'&&h)again(h,new Date(res.lastLoggedAt),()=>log(h,q.entry.amt,q.entry.skip,true),q.entry.skip);
-    else if(!(q.undo&&res.error=='entry_not_found')){const m=ERR[res.error]||'That could not be saved.';if($('sheet').open)$('serr').textContent=m;toast(m)}
-    sync()}
+    if(res.error=='needs_confirmation'&&h)toast(`${h.n} was already ${q.entry.skip?'skipped':'logged'} at ${tm(new Date(res.lastLoggedAt))}, so this one is not saved`,'Add it',()=>log(h,q.entry.amt,q.entry.skip,true),null,true);
+    else if(!(q.undo&&res.error=='entry_not_found')){const m=ERR[res.error]||'That could not be saved.';if($('sheet').open)$('serr').textContent=m;else toast(m)}
+    ask()}
   pump()}
+// Say which taps missed their day, once, and only when someone is there to read it
+function missed(){if(document.hidden||!synced)return;const late=queue.filter(q=>q.late),no=late.filter(q=>!base.has(q.entry.id));late.forEach(drop);if(!no.length)return;
+  const t=no.map(q=>`${by(q.entry.h)?.n||'an entry'}${q.entry.amt?' '+usd(q.entry.amt):''} on ${lab(q.entry.n)}`);toast(`Not saved before the day closed: ${t.slice(0,3).join(', ')}${t.length>3?` and ${t.length-3} more`:''}`,'OK',null,null,true)}
 
 /* ---- Targets wait for the last tap before they are sent ---- */
 function aim(h,v){if(demo){const d=habits.find(x=>x.id==h.id);d.next=v==d.target?null:{target:v};return rebuild()}
   clearTimeout(aims.get(h.id)?.t);aims.set(h.id,{v,t:setTimeout(()=>flushAims(h.id),900)});rebuild()}
-function flushAims(only){for(const[i,a]of[...aims])if(!only||only==i){clearTimeout(a.t);aims.delete(i);const q=queue.find(q=>q.body.action=='setTarget'&&q.body.habitId==i&&!q.tried);if(q)queue.splice(queue.indexOf(q),1);send({action:'setTarget',habitId:i,target:a.v})}}
+function flushAims(only){for(const[i,a]of[...aims])if(!only||only==i){clearTimeout(a.t);aims.delete(i);const q=queue.find(q=>q.body.action=='setTarget'&&q.body.habitId==i&&!q.tried);if(q)drop(q);send({action:'setTarget',habitId:i,target:a.v})}}
 function retire(i){const h=by(i);edit=null;release();send({action:'archiveHabit',habitId:i},{note:`${h.n} removed. Its history is kept`});$('sheet').querySelector('[data-close]')?.focus()}
 
 /* ---- Connecting this device ---- */
-function askLink(problem){if($('pop').open)hide($('pop'),false);if($('sheet').open)hide($('sheet'),false);const c=conf||{url:'',key:''};
+function askLink(problem){if(linking()){if(problem)$('lerr').textContent=problem;return}if($('pop').open)hide($('pop'),false);if($('sheet').open)hide($('sheet'),false);const c=conf||{url:'',key:''};
   show($('link'),false,()=>{$('link').innerHTML=`<div class="ph"><h2 id="linkh">Connect your Sheet</h2>${conf||demo?`<button class="ib sq" data-close aria-label="Close">${icon('x')}</button>`:''}</div><p class="muted">Once on each device. Both stay on this device and go only to your own script.</p>
   <form id="key2"><p class="lbl"><label for="url">Web app address</label></p><input class="in" id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/…/exec" value="${esc(c.url)}"><p class="lbl"><label for="code">Secret key</label></p><input class="in" id="code" type="password" autocomplete="off" value=""><p class="bad" id="lerr" role="alert">${esc(problem||'')}</p><div class="acts"><button class="btn go sq">Connect</button>${demo?'':conf?'<button type="button" class="btn plain sq" data-forget>Disconnect</button>':'<button type="button" class="btn plain sq" data-demo>Try sample data</button>'}</div></form>`;bend($('link'),16)});$(c.url?'code':'url').focus()}
 async function connect(url,key){const say=t=>{if($('lerr'))$('lerr').textContent=t};
@@ -751,11 +772,11 @@ async function connect(url,key){const say=t=>{if($('lerr'))$('lerr').textContent
   if(!res)return say('No answer from that address. Check that the script is deployed with access set to Anyone.');
   if(res.error=='unauthorised')return say('That key was refused.');
   if(!res.ok)return say('The script answered, but it could not read the Sheet. Run setup in the script, then try again.');
-  const moved=conf&&conf.url!=url;if(moved){queue=[];base.clear();pers.clear();got.clear()}
+  if(conf&&conf.url!=url){epoch++;base.clear();pers.clear();got.clear()} // waiting taps are kept: a new deployment has a new address
   conf={url,key};write(KEY,conf);if(demo){location.hash='';location.reload();return}
-  trouble='';take(res.state);write(CACHE,res.state);keepQueue();hide($('link'),false);pump()}
+  trouble='';again_=0;take(res.state);write(CACHE,res.state);hide($('link'),false);pump()}
 function forget(){if(queue.some(q=>q.body.action!='state')&&!forget.sure){forget.sure=1;$('lerr').textContent='Some taps are not saved yet and will be lost. Press Disconnect again to go ahead.';return}
-  for(const k of[KEY,QUEUE,CACHE])write(k,null);location.reload()}
+  for(const q of[...queue])drop(q);for(const k of[KEY,CACHE])write(k,null);location.reload()}
 
 /* ---- Sample data, kept only in this page ---- */
 function sample(){const at=(n,h,m)=>{for(const o of[10,11]){const d=new Date(n*DAY+(h-o)*36e5+m*6e4);if(t24(d)==String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'))return d}};
@@ -769,12 +790,12 @@ function pretend(b,m){const h=habits.find(x=>x.id==b.habitId);if(m.entry)base.se
   rebuild();if(m.note)$('serr')&&($('serr').textContent=m.note)}
 
 /* ---- Start, and keep up with the clock ---- */
-function wake(){const n=sydney(new Date());if(n!=today){today=n;off=0;stop=null;shape='';rebuild();sync()}else if(Date.now()-synced>3e5)sync();else if(queue.length)pump();else drawSkips()}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)flushAims();else if(Date.now()-synced>6e4){wake();sync()}else wake()});
+function wake(){if(demo){if(roll())rebuild();return}if(roll()){rebuild();return sync()}missed();if(Date.now()-synced>3e5&&!again_)sync();else if(!again_)pump();drawSkips()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return flushAims();if(demo)return wake();adopt();again_=0;if(Date.now()-synced>6e4)ask();wake();pump()});
 addEventListener('online',()=>{again_=0;pump()});addEventListener('pagehide',()=>flushAims());setInterval(()=>{if(!document.hidden)wake()},3e4);
 fit();
 if(demo)sample();
-else{queue=((conf&&read(QUEUE))||[]).map(q=>q.entry?{...q,entry:{...q.entry,ts:new Date(q.entry.ts)}}:q);const c=conf&&read(CACHE);if(c)try{take(c,true)}catch{write(CACHE,null)}
+else{if(conf)adopt();const c=conf&&read(CACHE);if(c)try{take(c,true)}catch{write(CACHE,null)}
   rebuild();layout();if(conf){if(!c)toast('Loading your habits…');sync()}else askLink()}
 })();
 </script>

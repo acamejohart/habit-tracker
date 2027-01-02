@@ -20,7 +20,7 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 
 ## Hosting state (2 Jan 2027)
 
-- Repo `habit-tracker` with a placeholder `index.html`.
+- `index.html` is the real page. It asks for the script's address and key once per device. `index.html#demo` shows sample data.
 - Cloudflare `CNAME` for `habit`, DNS only. Leave the main Penpoint records alone.
 - HTTPS works and HTTP redirects to it (checked 2 Jan).
 - Do not send the secret key over plain HTTP.
@@ -80,7 +80,16 @@ Never more than two alerts a day.
 - In the real app, judge each past week with the target that applied then. The prototype uses today's targets.
 - Tasks underneath as blocks with checkboxes.
 
-`prototype.html` is the design and behaviour reference. It is not production code.
+`prototype.html` is the earlier design reference, with made-up data. Change `index.html` from now on.
+
+## Saving from the page
+
+- A tap shows at once, and the page says "logged" only when the script has saved it.
+- Unsaved changes wait in `localStorage`, one key each so two tabs cannot overwrite each other, and go out one at a time in order.
+- A tap that misses its day is never saved as the next day. The page says so and waits for OK.
+- The script's clock wins if the device's is more than 30 seconds out.
+- A reply must never clear a field, move the caret or cancel a hold.
+- The policy in the page's `<meta>` tag allows requests only to Google's script hosts.
 
 ## Known gaps in the prototype
 
@@ -109,7 +118,7 @@ Never more than two alerts a day.
 
 ## Browser checks
 
-`tests/ui` runs the prototype in headless Chrome. Usage is at the top of `tests/ui/drive.mjs`. `node --test` covers the script.
+`tests/ui` runs the page in headless Chrome. `app.mjs` and `offline.mjs` run it against the real script code with Google simulated. Usage is at the top of `tests/ui/drive.mjs`. `node --test` covers the script.
 
 ## Build order
 
