@@ -71,6 +71,8 @@ Never more than two alerts a day.
 
 - One screen with no page scrolling, on phone and laptop.
 - Plain near-white background with rounded liquid glass surfaces. No background shapes, nothing metallic.
+- Every shade that is not a habit colour is one hue (blue-grey). No red: urgency, errors and deleting are said in words ("Due Sunday", "$50 by Sun", "Due tonight" from 6pm), by the same at-risk rule as the email.
+- The background fills the whole phone. Phones ignore gradients behind the clock and toolbar, so `html` and `body` have a real background colour and the gradient starts and ends on it.
 - Strong colours are accents only: letter icons, progress rings and ticks. Never fill a block with colour. Every habit colour also carries a letter, except the month's dots. Colours editable in one place.
 - Buttons squash on press. Removing an entry is hold to confirm. Menus grow from the control that opened them. Search is only in the month view, as its filter. Logging is never delayed by motion.
 - Menus and in-button options open from, and close back to, the same spot. One pill glides between choices.
