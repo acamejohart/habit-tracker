@@ -79,11 +79,11 @@ test('the subject and preview say something, and days do not repeat', () => {
   assert.equal(made['at-risk-friday'].subject, '1 left Friday: Maths 10m');
   assert.ok(made['at-risk-friday'].html.includes('At risk: Gym.'));
   assert.ok(made['busy-weekday'].html.includes('Nothing else needs you today.'));
-  assert.equal(made['good-sunday'].subject, 'Your week to 17 January: 4 of 5 met');
+  assert.equal(made['good-sunday'].subject, 'Your week to 17 January: all 5 met');
 });
 
 test('met and met with skips are counted apart', () => {
-  assert.match(made['good-sunday'].text, /4 of 5 met this week\n1 more met with skips\./);
+  assert.match(made['good-sunday'].text, /All 5 met this week\n1 of them with skips\./);
 });
 
 test('a fortnight in progress is never called final', () => {
