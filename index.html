@@ -735,7 +735,7 @@ function retire(i){const h=by(i);edit=null;release();send({action:'archiveHabit'
    the token is kept here. */
 if(top!=self){document.body.textContent='Open this page in its own tab.';return} // another site must not frame it
 // The script's address is public: the owner chose that so a new device only needs the PIN (2 Jan 2027). The script checks the PIN.
-const HOME='';let pend={};
+const HOME='https://script.google.com/macros/s/AKfycbxq3IkAtufLXG-Td43sznU7YJvr4GwA021-19fPnI5pk7xCWrG36ORnBrmCA1560D1x/exec';let pend={};
 if(conf?.key)conf={url:HOME,key:conf.key};else conf=null; // a new deployment of the same script keeps its devices
 if(!demo&&location.hash)history.replaceState(null,'',location.pathname); // old setup links carried the address
 // Blur the page over made-up entries. The real ones are never sent to a device that has not entered the PIN.
