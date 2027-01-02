@@ -72,7 +72,7 @@ test('Sunday reports this week so far and last week, with skips kept apart', () 
   assert.match(mail, /This week so far\n- Maths 10m: 0 of 7 days/);
   const last = mail.split('Last week, final\n')[1].split('\n\n')[0];
   assert.match(last, /- Maths 10m: 1 of 7 days\. 1 skipped/);
-  assert.match(last, /^1 of 5 met, 1 more with skips\.\n[^]*- Gym: 2 of 3\. Met with 1 skip/);
+  assert.match(last, /^2 of 5 met, 1 with skips\.\n[^]*- Gym: 2 of 3\. Met with 1 skip/);
   assert.match(last, /- Run: 0 of 1\. Missed/);
   assert.match(last, /- Save: \$50 of \$50\. Met/);
 });

@@ -1,5 +1,5 @@
 /**
- * The page's API. doPost in Code.gs checks the key, then calls api_.
+ * The page's API. doPost in Code.gs checks the device's token (see Auth.gs), then calls api_.
  * Every reply is JSON: { ok: true, state } or { ok: false, error: 'code' }.
  * New entries are timed by the server. Only edit takes a time, and never a date.
  */

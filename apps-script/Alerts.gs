@@ -115,7 +115,7 @@ function reportModel_(book, judge, due, today) {
       : live.length ? 'Your first full week starts tomorrow' : 'Last week, final';
   }
   const lead = [];
-  if (fullWeek && tally.skips) lead.push(tally.skips + ' more met with skips.');
+  if (fullWeek && tally.skips) lead.push(tally.skips + (tally.met > 1 ? ' of them' : '') + ' with skips.');
   if (open.length) lead.push(open.length > 3 ? open.length + ' still to do today.' : 'Still to do today: ' + names_(open, 3) + '.');
 
   const sections = [
@@ -174,11 +174,12 @@ function isFull_(results, monday) {
 
 function tally_(results) {
   const count = status => results.filter(r => r.status === status).length;
-  return { all: results.length, met: count('met'), skips: count('met_with_skips') };
+  // As on the page: a skip can save a target, and the number saved that way is always named.
+  return { all: results.length, met: count('met') + count('met_with_skips'), skips: count('met_with_skips') };
 }
 
 function tallyText_(t) {
-  return t.met + ' of ' + t.all + ' met' + (t.skips ? ', ' + t.skips + ' more with skips' : '') + '.';
+  return t.met + ' of ' + t.all + ' met' + (t.skips ? ', ' + t.skips + ' with skips' : '') + '.';
 }
 
 /* ---- Patterns worth acting on ---- */
