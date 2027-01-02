@@ -24,9 +24,10 @@ function setup() {
   console.log('Setup complete. Now run testEmail.');
 }
 
-/** Sends one email now. */
+/** Sends one email now: a Sunday report on made-up habits. */
 function testEmail() {
-  const sender = sendEmail_('Habit tracker: test email', 'Sent at ' + sydneyTime_(new Date()));
+  const model = sampleModel_(new Date());
+  const sender = sendEmail_(model.subject, emailText_(model), emailHtml_(model));
   console.log('Email sent with ' + sender + '.');
 }
 
@@ -63,8 +64,11 @@ function handle_(request, receivedAt) {
   return api_(request, receivedAt);
 }
 
-/** Uses Resend if it is set up, and Google's own mail if it is not or if it fails. */
-function sendEmail_(subject, body) {
+/**
+ * Uses Resend if it is set up, and Google's own mail if it is not or if it fails.
+ * `body` is the plain text, always sent beside the HTML.
+ */
+function sendEmail_(subject, body, html) {
   const props = PropertiesService.getScriptProperties(), to = requireProp_('ALERT_EMAIL');
   const key = props.getProperty('RESEND_API_KEY'), from = props.getProperty('RESEND_FROM');
   if (key && from) {
@@ -73,7 +77,7 @@ function sendEmail_(subject, body) {
         method: 'post',
         contentType: 'application/json',
         headers: { Authorization: 'Bearer ' + key },
-        payload: JSON.stringify({ from: from, to: [to], subject: subject, text: body }),
+        payload: JSON.stringify({ from: from, to: [to], subject: subject, text: body, html: html }),
         muteHttpExceptions: true,
       });
       const status = response.getResponseCode();
@@ -83,7 +87,7 @@ function sendEmail_(subject, body) {
       console.error('Resend could not be reached. Using Google instead.');
     }
   }
-  MailApp.sendEmail(to, subject, body);
+  MailApp.sendEmail(to, subject, body, { htmlBody: html, name: 'Habits' });
   return 'Google';
 }
 
