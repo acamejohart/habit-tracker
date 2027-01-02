@@ -7,8 +7,8 @@ let p=await down('[data-tap=maths]');await wait(100);ok('tile squashes while pre
 ok('log is immediate',(await txt('maths')).startsWith('Done'));let still=false;for(let i=0;i<20&&!still;i++){await wait(60);still=await ev(`['none','matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(document.querySelector('[data-tap=maths] .face')).transform)`)}ok('tile settles',still);
 await click('#tbtn');ok('undo',await txt('maths')=='Not yet');
 // repeat guard
-const g=await txt('gym');await click('[data-tap=gym]');const g1=await txt('gym');await click('[data-tap=gym]');ok('second tap within 60s asks',(await toast()).startsWith('Already logged')&&await txt('gym')==g1,g1);await click('#tbtn');ok('add another',await txt('gym')!=g1);
-await click('[data-more=gym]');await click('[data-add]');ok('menu add also asks',(await toast()).startsWith('Already logged'));
+const g=await txt('gym');await click('[data-tap=gym]');const g1=await txt('gym');await click('[data-tap=gym]');ok('second tap within 60s asks',(await toast()).includes('already logged')&&await txt('gym')==g1,g1);await click('#tbtn');ok('add another',await txt('gym')!=g1);
+await click('[data-more=gym]');await click('[data-add]');ok('menu add also asks',(await toast()).includes('already logged'));
 // origin
 await click('[data-more=gym]');ok('menu origin sits on its trigger',await ev(`(()=>{const p=document.querySelector('#pop'),r=document.querySelector('[data-more=gym]').getBoundingClientRect(),o=getComputedStyle(p).transformOrigin.split(' ').map(parseFloat);return Math.abs(parseFloat(p.style.left)+o[0]-(r.left+r.width/2))<1.5})()`));
 // hold
