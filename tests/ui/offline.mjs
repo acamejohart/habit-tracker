@@ -1,5 +1,5 @@
 // Bad connections, midnight, two tabs and redraws: node tests/ui/offline.mjs index.html /tmp/shots
-import {DAY,URL_,KEY,app,rows,logs,direct,seen,g,T,toast,foot,until,fresh,fill,ok,ev,wait,click,key,type,shot,size,online,link,end} from './rig.mjs';
+import {DAY,URL_,repin,app,rows,logs,direct,seen,g,T,toast,foot,until,fresh,fill,ok,ev,wait,click,key,type,shot,size,online,link,end} from './rig.mjs';
 const waiting=()=>ev(`Object.keys(localStorage).filter(k=>k.startsWith('habit-q:')).length`),H=36e5;
 const move=async v=>{g.shift=v;await ev(`__shift(${v})`)},noon=(()=>{const[h,m]=new Intl.DateTimeFormat('en-GB',{timeZone:'Australia/Sydney',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).split(':').map(Number);return(9-h)*H-m*6e4})(); // 9am, whatever the time is now
 await size(1440,900);await link();await move(noon+2*DAY);await fresh();await until(async()=>!!(await foot()));await wait(300);
@@ -43,12 +43,12 @@ ok('waiting taps are kept apart',await waiting()==2);await fresh();g.mode='ok';a
 // No request storm on weeks that are not loaded
 g.mode='down';await wait(300);const n0=seen.length;for(let k=0;k<12;k++)await click('#prev',20);await wait(2500);ok('offline paging does not flood',seen.length-n0<6,seen.length-n0);g.mode='ok';await online();await wait(400);for(let k=0;k<12;k++)await click('#next',20);
 
-// Refused key: the field is left alone; a new address keeps waiting taps
-app.store.API_KEY='changed';before=logs('gym').length;await move(g.shift+5*6e4);await click('[data-tap=gym]');await until(()=>ev(`document.querySelector('#link').open`));await wait(200);const asked=seen.length;await fill('#code','chan');await ev(`document.dispatchEvent(new Event('visibilitychange'))`);await wait(400);await type('ged');
-ok('the key field is left alone',await ev(`document.querySelector('#code').value`)=='changed'&&seen.length==asked);await fill('#url',URL_.replace('test-1','test-2'));await click('#key2 .go');ok('a new address keeps the waiting tap',await until(()=>logs('gym').length==before+1));app.store.API_KEY=KEY;
+// Changed PIN: the field is left alone; a new address keeps waiting taps
+repin('731940');before=logs('gym').length;await move(g.shift+5*6e4);await click('[data-tap=gym]');await until(()=>ev(`document.querySelector('#link').open`));await wait(200);const asked=seen.length;await fill('#code','731');await ev(`document.dispatchEvent(new Event('visibilitychange'))`);await wait(400);await type('940');
+ok('the PIN field is left alone',await ev(`document.querySelector('#code').value`)=='731940'&&seen.length==asked);await ev(`document.querySelector('#link details').open=true`);await fill('#url',URL_.replace('test-1','test-2'));await click('#key2 .go');ok('a new address keeps the waiting tap',await until(()=>logs('gym').length==before+1));
 
 // Ids edited by hand never reach the page
-app.store.API_KEY='changed';rows('Habits').find(r=>r[0]=='cook')[0]='"><img src=x onerror=window.__x=1>';await move(g.shift+2*6e4);await fresh();await wait(600);ok('a hostile id does nothing',await ev(`!window.__x&&!document.querySelector('img')&&document.querySelectorAll('.tile').length==6`));ok('and is counted',(await foot()).includes('unreadable'),await foot());
+rows('Habits').find(r=>r[0]=='cook')[0]='"><img src=x onerror=window.__x=1>';await move(g.shift+2*6e4);await fresh();await wait(600);ok('a hostile id does nothing',await ev(`!window.__x&&!document.querySelector('img')&&document.querySelectorAll('.tile').length==6`));ok('and is counted',(await foot()).includes('unreadable'),await foot());
 
 // A device clock that is a day fast
 await ev(`__shift(${g.shift+DAY})`);await fresh();await wait(700);ok('a wrong device clock is corrected',await ev(`document.querySelector('#week .today .d b')?.textContent`)==String(+new Intl.DateTimeFormat('en-AU',{timeZone:'Australia/Sydney',day:'numeric'}).format(new Date(Date.now()+g.shift))));

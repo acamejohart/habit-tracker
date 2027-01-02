@@ -178,7 +178,7 @@ footer p{font-size:13px;color:var(--muted);padding-left:6px}
 dialog{border:0;color:inherit;padding:0;margin:0;max-width:none;max-height:none}
 dialog::backdrop{background:none}
 #link{position:fixed;inset:0;margin:auto;width:min(420px,calc(100vw - 24px));height:fit-content;max-height:calc(100dvh - 24px);overflow:auto;border-radius:30px;padding:20px;background:linear-gradient(160deg,var(--veil),var(--veil-low));opacity:0;transform:scale(.97);transition:opacity 160ms,transform 200ms var(--out)}
-#link.open{opacity:1;transform:none}#link.instant{transition:none}#link .in{width:100%}#link .bad{color:var(--danger);font-size:14px;margin:10px 2px 0}#link p{font-size:14px}
+#link.open{opacity:1;transform:none}#link.instant{transition:none}#link .in{width:100%}#link .bad{color:var(--danger);font-size:14px;margin:10px 2px 0}#link p{font-size:14px}#link details{margin-top:10px}#link summary{cursor:pointer;min-height:44px;line-height:44px}
 #skips .bad{color:var(--danger);font-weight:600}.nmb{text-align:left;min-height:44px;min-width:0}.editing{flex-wrap:wrap;padding:8px 0}
 #pop{position:fixed;width:min(330px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border-radius:28px;padding:16px;
   opacity:0;transform:scale(.9);clip-path:circle(var(--r0,22px) at var(--ox,50%) var(--oy,50%));transition:transform 170ms var(--out),clip-path 170ms var(--out),opacity 90ms 80ms}
@@ -739,7 +739,8 @@ async function pump(){if(busy||demo||!conf||linking())return;clearTimeout(retry)
   if(failed){trouble=!res?navigator.onLine===false?'You are offline':'Cannot reach your Sheet':res.error=='invalid_window'?"Check this device's date":'The Sheet had a problem. Trying again';
     retry=setTimeout(pump,Math.min(6e4,3e3*2**again_++));if(q.entry&&about==q.entry.id)toast(`${by(q.entry.h)?.n||'Entry'} is not saved yet. Trying again`,'',null,q.entry.id);rebuild();return}
   again_=0;trouble='';
-  if(res.error=='unauthorised'){trouble='The key was refused';rebuild();return askLink('That key was refused. Check it in Script Properties.')}
+  if(res.error=='unauthorised'){const k=read(KEY);if(k?.key&&k.url==conf.url&&k.key!=conf.key){conf=k;return pump()} // another tab has entered the PIN
+    trouble='This device needs the PIN';wipe();return askLink('This device was signed out. Enter the PIN to use it again.')}
   // Taps made hours apart reach the script seconds apart. This page already checked the real gap, so it only asks about other devices.
   if(res.error=='needs_confirmation'&&!q.body.confirmed&&[...base.values()].some(e=>e.h==q.entry.h&&sent.has(e.id)&&+e.ts==Date.parse(res.lastLoggedAt))){q.body.confirmed=true;store(q);return pump()}
   drop(q);
@@ -761,22 +762,33 @@ function aim(h,v){if(demo){const d=habits.find(x=>x.id==h.id);d.next=v==d.target
 function flushAims(only){for(const[i,a]of[...aims])if(!only||only==i){clearTimeout(a.t);aims.delete(i);const q=queue.find(q=>q.body.action=='setTarget'&&q.body.habitId==i&&!q.tried);if(q)drop(q);send({action:'setTarget',habitId:i,target:a.v})}}
 function retire(i){const h=by(i);edit=null;release();send({action:'archiveHabit',habitId:i},{note:`${h.n} removed. Its history is kept`});$('sheet').querySelector('[data-close]')?.focus()}
 
-/* ---- Connecting this device ---- */
-function askLink(problem){if(linking()){if(problem)$('lerr').textContent=problem;return}if($('pop').open)hide($('pop'),false);if($('sheet').open)hide($('sheet'),false);const c=conf||{url:'',key:''};
-  show($('link'),false,()=>{$('link').innerHTML=`<div class="ph"><h2 id="linkh">Connect your Sheet</h2>${conf||demo?`<button class="ib sq" data-close aria-label="Close">${icon('x')}</button>`:''}</div><p class="muted">Once on each device. Both stay on this device and go only to your own script.</p>
-  <form id="key2"><p class="lbl"><label for="url">Web app address</label></p><input class="in" id="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/…/exec" value="${esc(c.url)}"><p class="lbl"><label for="code">Secret key</label></p><input class="in" id="code" type="password" autocomplete="off" value=""><p class="bad" id="lerr" role="alert">${esc(problem||'')}</p><div class="acts"><button class="btn go sq">Connect</button>${demo?'':conf?'<button type="button" class="btn plain sq" data-forget>Disconnect</button>':'<button type="button" class="btn plain sq" data-demo>Try sample data</button>'}</div></form>`;bend($('link'),16)});$(c.url?'code':'url').focus()}
-async function connect(url,key){const say=t=>{if($('lerr'))$('lerr').textContent=t};
-  if(!/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(url)){say('The address should start with https://script.google.com and end with /exec.');return $('url').focus()}
-  if(!key){say('Enter the key from Script Properties.');return $('code').focus()}
-  say('Connecting…');const b=$('key2').querySelector('.go');b.disabled=true;let res;try{res=await call({action:'state'},{url,key})}catch{}b.disabled=false;
-  if(!res)return say('No answer from that address. Check that the script is deployed with access set to Anyone.');
-  if(res.error=='unauthorised')return say('That key was refused.');
-  if(!res.ok)return say('The script answered, but it could not read the Sheet. Run setup in the script, then try again.');
+/* ---- Connecting this device ----
+   The script checks the PIN, never this page. The device makes a random token, the script accepts it with the PIN, and only
+   the token is kept here. The script's address can arrive in a link, after a #, so a new device only needs the PIN. */
+if(top!=self){document.body.textContent='Open this page in its own tab.';return} // another site must not frame it
+const ADDR='habit-addr',GOOD=/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/;let pend={};
+const address=t=>{t=t.slice(t.indexOf('#')+1).trim();try{t=decodeURIComponent(t)}catch{}return GOOD.test(t)?t:''}; // a pasted link works too
+// A link never changes the address of a device that has one, or it could send this device's PIN and taps to someone else's script.
+function fromLink(){const u=address(location.hash);if(!u)return false;history.replaceState(null,'',location.pathname);if(!conf)write(ADDR,u);return!conf}
+fromLink();addEventListener('hashchange',()=>{if(fromLink())location.reload()});
+function askLink(problem){if(linking()){if(problem)$('lerr').textContent=problem;return}if($('pop').open)hide($('pop'),false);if($('sheet').open)hide($('sheet'),false);const url=conf?.url||read(ADDR)||'';
+  show($('link'),false,()=>{$('link').innerHTML=`<div class="ph"><h2 id="linkh">Enter your PIN</h2>${conf||demo?`<button class="ib sq" data-close aria-label="Close">${icon('x')}</button>`:''}</div><p class="muted">Once on each device. Your own script checks it.</p>
+  <form id="key2"><p class="lbl"><label for="code">PIN</label></p><input class="in" id="code" type="password" inputmode="numeric" maxlength="12" autocomplete="off"><details${url?'':' open'}><summary class="lbl">Web app address</summary><input class="in" id="url" aria-label="Web app address" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/…/exec" value="${esc(url)}"></details><p class="bad" id="lerr" role="alert">${esc(problem||'')}</p><div class="acts"><button class="btn go sq">Connect</button>${demo?'':conf?'<button type="button" class="btn plain sq" data-forget>Disconnect</button>':'<button type="button" class="btn plain sq" data-demo>Try sample data</button>'}</div></form>`;bend($('link'),16)});$(url?'code':'url').focus()}
+async function connect(typed,pin){const say=t=>{if($('lerr'))$('lerr').textContent=t},url=address(typed),inn=m=>m>90?`${Math.round(m/60)} hours`:m>1?`${m} minutes`:'a minute';
+  if(!url){say('The address should start with https://script.google.com and end with /exec.');$('link').querySelector('details').open=true;return $('url').focus()}
+  if(!/^\d{4,12}$/.test(pin)){say('Enter your PIN, 4 to 12 digits.');return $('code').focus()}
+  if(pend.url!=url)pend={url,key:newId()+newId()};const to=pend; // the same token on a retry, so a lost reply cannot pair twice
+  say('Connecting…');const b=$('key2').querySelector('.go');b.disabled=true;let res;try{res=await call({action:'pair',pin},to);if(res.ok)res=await call({action:'state'},to)}catch{res=null}b.disabled=false;
+  if(!res)return say('No answer from that address. Check your connection, and that the script is deployed with access set to Anyone.');
+  const why={wrong_pin:'That PIN is not right.'+(res.minutes?` Wait ${inn(res.minutes)} before trying again.`:''),locked:`Too many wrong PINs. Try again in ${inn(res.minutes)}.`,no_pin:'Add APP_PIN to Script Properties first.',unauthorised:'The script is an older version. Copy in the new files and deploy it again.',busy:'The script is busy. Try again.'}[res.error];
+  if(!res.ok){say(why||'The script answered, but it could not read the Sheet. Run setup in the script, then try again.');return $('code').select()}
   if(conf&&conf.url!=url){epoch++;base.clear();pers.clear();got.clear()} // waiting taps are kept: a new deployment has a new address
-  conf={url,key};write(KEY,conf);if(demo){location.hash='';location.reload();return}
+  conf=to;pend={};write(KEY,conf);write(ADDR,null);$('code').value='';if(demo){location.hash='';location.reload();return}
   trouble='';again_=0;take(res.state);write(CACHE,res.state);hide($('link'),false);pump()}
-function forget(){if(queue.some(q=>q.body.action!='state')&&!forget.sure){forget.sure=1;$('lerr').textContent='Some taps are not saved yet and will be lost. Press Disconnect again to go ahead.';return}
-  for(const q of[...queue])drop(q);for(const k of[KEY,CACHE])write(k,null);location.reload()}
+// Hiding the page is not enough: Inspect Element could show it again. Waiting taps stay, to be saved once the PIN is entered.
+function wipe(){write(CACHE,null);base.clear();pers.clear();got.clear();habits=[];synced=0;if($('pop').open)hide($('pop'),false);if($('sheet').open)hide($('sheet'),false);hideToast();for(const i of['pop','sheet','tmsg'])$(i).textContent='';rebuild()}
+async function forget(){if(queue.some(q=>q.body.action!='state')&&!forget.sure){forget.sure=1;$('lerr').textContent='Some taps are not saved yet and will be lost. Press Disconnect again to go ahead.';return}
+  const told=call({action:'unpair'}).catch(()=>{});for(const q of[...queue])drop(q);for(const k of[KEY,CACHE,ADDR])write(k,null);epoch++;conf=null;await Promise.race([told,new Promise(r=>setTimeout(r,3000))]);location.reload()}
 
 /* ---- Sample data, kept only in this page ---- */
 function sample(){const at=(n,h,m)=>{for(const o of[10,11]){const d=new Date(n*DAY+(h-o)*36e5+m*6e4);if(t24(d)==String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'))return d}};

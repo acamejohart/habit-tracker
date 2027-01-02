@@ -1,11 +1,12 @@
 // Shared by app.mjs and offline.mjs: the real page against the real script, with only Google simulated.
 // Requests to script.google.com are caught in the browser and answered by apps-script/ running on the test fakes.
 import {cdp,on,size,load,ev,wait,click,key,type,shot,end} from './drive.mjs';
-import {load as script} from '../fakes.mjs';
-const DAY=864e5,URL_='https://script.google.com/macros/s/AKfake_test-1/exec',KEY='test-key';
-export const g={mode:'ok',shift:0,bad:0},seen=[];export{DAY,URL_,KEY,app,rows,logs,direct,T,toast,foot,until,fresh,fill,ok,cdp,size,load,ev,wait,click,key,type,shot,end};
+import {load as script} from '../fakes.mjs';import {createHash} from 'node:crypto';
+const DAY=864e5,URL_='https://script.google.com/macros/s/AKfake_test-1/exec',PIN='860413',KEY='d1'.repeat(32); // made up. KEY is the token of a second device, used by direct()
+export const g={mode:'ok',shift:0,bad:0},seen=[];export{DAY,URL_,PIN,KEY,app,rows,logs,direct,T,toast,foot,until,fresh,fill,ok,cdp,size,load,ev,wait,click,key,type,shot,end};
 const ok=(n,v,x='')=>{if(v!==true){g.bad++}console.log(v===true?'ok  ':'FAIL',n,v===true?'':JSON.stringify(v)+' '+x)};
-const begin=Date.now()-60*DAY,app=script({props:{API_KEY:KEY},now:new Date(begin).toISOString()});app.context.setup();
+const begin=Date.now()-60*DAY,app=script({props:{APP_PIN:PIN},now:new Date(begin).toISOString()});app.context.Utilities.DigestAlgorithm={SHA_256:'sha256'};app.context.Utilities.Charset={UTF_8:'utf8'};app.context.Utilities.computeDigest=(a,t)=>[...new Int8Array(createHash(a).update(t).digest())];app.context.setup();
+const rejoin=()=>{const r=app.post(JSON.stringify({action:'pair',key:KEY,pin:app.store.APP_PIN}));if(!r.ok)throw new Error(JSON.stringify(r))};rejoin();export const repin=p=>{app.store.APP_PIN=p;rejoin()};
 const rows=t=>app.tabs.get(t).cells.slice(1).filter(r=>r?.[0]),logs=h=>rows('Log').filter(r=>r[1]==h&&!r[6]);
 let n=0;const direct=b=>{const r=app.post(JSON.stringify({key:KEY,confirmed:true,...b}));if(!r.ok)throw new Error(JSON.stringify(r));return r};
 // History: gym target 3, twice a week, then lowered to 2 five weeks ago
@@ -30,4 +31,4 @@ const until=async(f,ms=4000)=>{for(let t=0;t<ms;t+=50){if(await f())return true;
 const fresh=async()=>{await cdp('Page.navigate',{url:'about:blank'});await load()};
 const fill=async(sel,v)=>{await ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});e.focus();e.select()})()`);await type(v)};
 export const online=()=>ev(`dispatchEvent(new Event('online'))`);
-export const link=async()=>{await load();await fill('#url',URL_);await fill('#code',KEY);await click('#key2 .go');return until(()=>ev(`!document.querySelector('#link').open&&document.querySelectorAll('.tile').length==7`))};
+export const link=async()=>{await load();await fill('#url',URL_);await fill('#code',PIN);await click('#key2 .go');return until(()=>ev(`!document.querySelector('#link').open&&document.querySelectorAll('.tile').length==7`))};
