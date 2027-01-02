@@ -207,20 +207,43 @@ test('money amounts are checked and add up exactly', () => {
   assert.deepEqual(app.rows('Log').map(r => r[4]), ['0.10', '0.20', '0.29', '1.15', '99999.00', '0.01']);
 });
 
-test('only current-period entries can be removed, and the row stays', () => {
-  const app = start({ now: '2027-01-10T12:59:00Z' }), [week, fortnight, day] = [newId(), newId(), newId()];
-  works(app.log('gym', { id: week }));
-  works(app.log('cook', { id: fortnight }));
-  works(app.log('maths', { id: day }));
-  app.at('2027-01-10T13:00:00Z');
-  fails(app.send('remove', { id: week }), 'period_closed');
-  fails(app.send('remove', { id: day }), 'period_closed');
-  const reply = works(app.send('remove', { id: fortnight }));
-  assert.ok(!reply.state.entries.some(e => e.id === fortnight));
-  assert.equal(app.rows('Log').length, 3);
-  assert.equal(app.rows('Log')[1][6], '2027-01-10T13:00:00.000Z');
-  app.at('2027-02-01T00:00:00Z');
-  assert.equal(works(app.send('remove', { id: fortnight })).replayed, true);
+test('an entry can be deleted on any day and brought back, and the row stays', () => {
+  const app = start({ now: '2027-01-05T00:00:00Z' }), id = newId();
+  works(app.log('gym', { id }));
+  app.at('2027-02-20T00:00:00Z');
+  const seen = reply => reply.state.entries.some(e => e.id === id), around = { from: '2027-01-04', to: '2027-02-28' };
+  assert.equal(seen(works(app.send('state', around))), true);
+  assert.equal(seen(works(app.send('remove', { id, ...around }))), false);
+  assert.equal(works(app.send('remove', { id })).replayed, true);
+  assert.equal(app.rows('Log').length, 1);
+  assert.equal(seen(works(app.send('restore', { id, ...around }))), true);
+  assert.equal(works(app.send('restore', { id })).replayed, true);
+  fails(app.send('restore', { id: newId() }), 'entry_not_found');
+});
+
+test('the time of an entry can be changed on any day, never its date', () => {
+  const app = start({ now: '2027-01-05T00:00:00Z' }), id = newId();
+  works(app.log('gym', { id }));
+  app.at('2027-02-20T00:00:00Z');
+  const edit = (time, more = {}) => app.send('edit', { id, time, from: '2027-01-04', to: '2027-02-28', ...more });
+  assert.deepEqual(works(edit('18:40')).state.entries.map(e => [e.at, e.date]), [['2027-01-05T07:40:00.000Z', '2027-01-05']]);
+  assert.equal(works(edit('18:40')).replayed, true);
+  assert.equal(works(edit('00:00', { date: '2027-01-09' })).state.entries[0].date, '2027-01-05');
+  for (const time of [undefined, null, '', '24:00', '7:30', '07:60', '07:30:00', 730, ['07:30']]) fails(edit(time), 'invalid_time');
+  works(app.send('remove', { id }));
+  fails(edit('10:00'), 'entry_not_found');
+});
+
+test('a time still to come is refused, and clock changes are handled', () => {
+  const app = start({ now: '2027-01-04T22:00:00Z' }), id = newId();
+  works(app.log('gym', { id }));
+  fails(app.send('edit', { id, time: '09:01' }), 'future_time');
+  works(app.send('edit', { id, time: '08:59' }));
+  // Clocks go forward on 3 October 2027, so 2:30 am never shows, and back on 4 April, so it shows twice
+  assert.equal(app.context.sydneyInstant_('2027-10-03', '02:30'), null);
+  assert.equal(app.context.sydneyInstant_('2027-10-03', '03:30').toISOString(), '2027-10-02T16:30:00.000Z');
+  assert.equal(app.context.sydneyInstant_('2027-04-04', '02:30').toISOString(), '2027-04-03T15:30:00.000Z');
+  assert.equal(app.context.sydneyInstant_('2027-07-01', '12:00').toISOString(), '2027-07-01T02:00:00.000Z');
 });
 
 /* ---- Targets and habits ---- */

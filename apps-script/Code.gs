@@ -1,32 +1,36 @@
 /**
  * Habit tracker: setup, web entry point and alerts.
- * Periods.gs holds the rules, Sheet.gs the storage and Api.gs the page's actions.
+ * Periods.gs holds the rules, Sheet.gs the storage, Api.gs the page's actions and Auth.gs the PIN.
  * All .gs files share one global scope.
  *
  * No secrets in this file: the repo is public. They live in Script Properties:
  *   ALERT_EMAIL     you add it: where reminders go
- *   API_KEY         setup() fills it in; the page asks for it once per device
+ *   APP_PIN         you add it: 4 to 12 digits, asked for once per device
+ *   API_KEY         the old way in, used only while APP_PIN is not set
  *   RESEND_API_KEY  optional, with RESEND_FROM: send through Resend instead of Google
- * The script keeps its own notes there too: SHEET_READY, LAST_ALERT_DAY and LAST_CHECK.
+ * The script keeps its own notes there too: SHEET_READY, LAST_ALERT_DAY, LAST_CHECK, DEVICES and PIN_GUESSES.
  */
 
 const TIMEZONE = 'Australia/Sydney';
 
-/** Run once, after adding ALERT_EMAIL. Safe to run again: it only adds what is missing. */
+/** Run once, after adding ALERT_EMAIL and APP_PIN. Safe to run again: it only adds what is missing. */
 function setup() {
   const props = PropertiesService.getScriptProperties();
   requireProp_('ALERT_EMAIL');
   setupSheet_();
-  if (!props.getProperty('API_KEY')) {
+  if (pinIsSet_()) {
+    if (pin_().length < 6) console.log('APP_PIN is short. Six or more digits that are not a date are much harder to guess.');
+  } else if (!props.getProperty('API_KEY')) {
     props.setProperty('API_KEY', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
   }
   installTrigger_();
   console.log('Setup complete. Now run testEmail.');
 }
 
-/** Sends one email now. */
+/** Sends one email now: a Sunday report on made-up habits. */
 function testEmail() {
-  const sender = sendEmail_('Habit tracker: test email', 'Sent at ' + sydneyTime_(new Date()));
+  const model = sampleModel_(new Date());
+  const sender = sendEmail_(model.subject, emailText_(model), emailHtml_(model));
   console.log('Email sent with ' + sender + '.');
 }
 
@@ -41,7 +45,7 @@ function doPost(e) {
   try {
     request = JSON.parse(e.postData.contents);
   } catch (err) {
-    // The parser's message can quote the body, which holds the key.
+    // The parser's message can quote the body, which holds the PIN or token.
     console.error('The request was not valid JSON.');
     return json_({ ok: false, error: 'bad_request' });
   }
@@ -54,17 +58,21 @@ function doPost(e) {
 }
 
 function handle_(request, receivedAt) {
-  if (!request || request.key !== requireProp_('API_KEY')) {
-    return { ok: false, error: 'unauthorised' };
-  }
+  // Everything except pairing needs a paired device.
+  if (request && request.action === 'pair') return pair_(request);
+  if (!allowed_(request)) return { ok: false, error: 'unauthorised' };
+  if (request.action === 'unpair') return unpair_(request);
   if (request.action === 'ping') {
     return { ok: true, sydneyTime: sydneyTime_(new Date()) };
   }
   return api_(request, receivedAt);
 }
 
-/** Uses Resend if it is set up, and Google's own mail if it is not or if it fails. */
-function sendEmail_(subject, body) {
+/**
+ * Uses Resend if it is set up, and Google's own mail if it is not or if it fails.
+ * `body` is the plain text, always sent beside the HTML.
+ */
+function sendEmail_(subject, body, html) {
   const props = PropertiesService.getScriptProperties(), to = requireProp_('ALERT_EMAIL');
   const key = props.getProperty('RESEND_API_KEY'), from = props.getProperty('RESEND_FROM');
   if (key && from) {
@@ -73,7 +81,7 @@ function sendEmail_(subject, body) {
         method: 'post',
         contentType: 'application/json',
         headers: { Authorization: 'Bearer ' + key },
-        payload: JSON.stringify({ from: from, to: [to], subject: subject, text: body }),
+        payload: JSON.stringify({ from: from, to: [to], subject: subject, text: body, html: html }),
         muteHttpExceptions: true,
       });
       const status = response.getResponseCode();
@@ -83,7 +91,7 @@ function sendEmail_(subject, body) {
       console.error('Resend could not be reached. Using Google instead.');
     }
   }
-  MailApp.sendEmail(to, subject, body);
+  MailApp.sendEmail(to, subject, body, { htmlBody: html, name: 'Habits' });
   return 'Google';
 }
 

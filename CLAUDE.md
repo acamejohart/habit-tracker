@@ -7,7 +7,7 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 - Be a ruthless mentor. Stress test ideas, say when one is bad and why, and make me think.
 - Plan first. Do not write app code until I approve the plan.
 - Work on a branch and open a pull request. Claude may merge its own pull requests once its checks pass (permission given 2 Jan 2027). `main` deploys live, so check the live site after merging.
-- The repo is public. Never commit the secret key, the Sheet ID or link, the web app URL, the Telegram bot token or chat ID, or my email.
+- The repo is public. Never commit the PIN, a device token or key, the Sheet ID or link, the web app URL, the Telegram bot token or chat ID, or my email.
 
 ## Stack (decided)
 
@@ -20,7 +20,7 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 
 ## Hosting state (2 Jan 2027)
 
-- `index.html` is the real page. It asks for the script's address and key once per device. `index.html#demo` shows sample data.
+- `index.html` is the real page. It asks for the PIN, and the first time for the script's address, once per device. `index.html#demo` shows sample data.
 - Cloudflare `CNAME` for `habit`, DNS only. Leave the main Penpoint records alone.
 - HTTPS works and HTTP redirects to it (checked 2 Jan).
 - Do not send the secret key over plain HTTP.
@@ -42,10 +42,10 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 - Timezone is `Australia/Sydney`, including daylight saving.
 - Weeks run Monday to Sunday. The first fortnight is 4 to 17 January 2027.
 - A day closes at 11:59pm. No backfilling.
-- Timestamps are automatic at the moment of logging. Nobody types a time.
+- Timestamps are automatic at the moment of logging. The time of day can be corrected afterwards, on any day, but never the date.
 - A habit can be logged several times a day (two gym sessions is valid).
 - Money habits log the actual dollars; entries add up.
-- Any entry in the current period can be removed. Older periods are locked.
+- Any entry can be deleted, on any day, with Undo. Changing the past changes that period's result. Nothing can be added to a past day.
 - A second tap within 60 seconds asks before logging again.
 - A skip needs a reason (Sick, Exams, Injury), lowers that period's target by one and is tallied monthly. Skips are unlimited, but "met with skips" is reported separately from "met".
 - Targets are adjustable, down to 0 (paused). A change applies from the next day, week or fortnight.
@@ -71,12 +71,15 @@ Never more than two alerts a day.
 
 - One screen with no page scrolling, on phone and laptop.
 - Plain near-white background with rounded liquid glass surfaces. No background shapes, nothing metallic.
-- Strong colours are accents only: letter icons, progress rings and ticks. Never fill a block with colour. Every habit colour also carries a letter. Colours editable in one place.
-- Buttons squash on press. Removing an entry is hold to confirm. Menus grow from the control that opened them. Search is only in the six-week view, as its filter. Logging is never delayed by motion.
+- Strong colours are accents only: letter icons, progress rings and ticks. Never fill a block with colour. Every habit colour also carries a letter, except the month's dots. Colours editable in one place.
+- Buttons squash on press. Removing an entry is hold to confirm. Menus grow from the control that opened them. Search is only in the month view, as its filter. Logging is never delayed by motion.
 - Menus and in-button options open from, and close back to, the same spot. One pill glides between choices.
 - Times read "8:25 am", or 24-hour ("21:05") where space is tight. Never "8:25a".
 - Week calendar across the top showing what was ticked and when.
-- Expand icon at top right shows six weeks, filterable by habit. It replaces the task blocks while open. Solid means done, an outline means skipped, dashed grey means missed. Each week leads with how many habits met their target, and opens a menu with the detail.
+- Expand icon at top right shows one month, turned a month at a time and filterable by habit. It replaces the task blocks while open.
+- Never squeeze detail into a day. In the month a day is its date and at most four dots, one per habit done (hollow means skipped). Each week has one short result. Everything else shows in the panel for the chosen day or week.
+- Each entry is a block. Tapping it opens it in place to change the time or hold to delete, on any day.
+- Liquid Glass: bright edges, clear middle, a glass lens that slides to the chosen day. Only what floats over other content blurs it, because each live blur costs a layer.
 - In the real app, judge each past week with the target that applied then. The prototype uses today's targets.
 - Tasks underneath as blocks with checkboxes.
 
@@ -107,11 +110,12 @@ Never more than two alerts a day.
 - Setup never recreates a tab after the first run. A renamed tab is an error, so history cannot be hidden.
 - Rows edited by hand into something unreadable are skipped and counted, and the page should show that count.
 - A week or fortnight counts as full if the habit was added on its first day. A day counts from the day after.
-- Script files: `Code.gs` (setup, key check, email), `Sheet.gs` (storage), `Periods.gs` (judging), `Api.gs` (page actions), `Alerts.gs` (6pm email). The header of `Api.gs` and `tests/api.test.mjs` show the request format.
+- Script files: `Code.gs` (setup, key check, email), `Sheet.gs` (storage), `Periods.gs` (judging), `Api.gs` (page actions), `Alerts.gs` (what the 6pm email says), `Email.gs` (how it looks), `Auth.gs` (PIN and devices). The header of `Api.gs` and `tests/api.test.mjs` show the request format.
 - Target 0 means paused. An archive date means removed.
 - The page creates each entry's id, so a retry cannot log twice.
 - Removal marks a row and does not delete it.
-- Secret key in Script Properties. The page asks for it and the web app URL once per device and keeps both in `localStorage`. Send the key in the POST body, never in a URL.
+- Access: the script checks a PIN (`APP_PIN` in Script Properties) once per device, then the device uses its own random token. Only the token's hash is stored. Wrong PINs are limited across all callers. Never check the PIN in the page: anyone can change the page with Inspect Element. Changing the PIN signs out every device. Send the token in the POST body, never in a URL.
+- A signed-out device must wipe its habits from the page and from storage, not just hide them.
 - Apps Script does not answer CORS preflight requests, so send POSTs as `text/plain`. Verify this early.
 - ntfy was dropped: its free limit is per IP address, and Apps Script shares Google's.
 - Apps Script time triggers are not exact to the minute.
