@@ -77,7 +77,7 @@ Never more than two alerts a day.
 - Times read "8:25 am", or 24-hour ("21:05") where space is tight. Never "8:25a".
 - Week calendar across the top showing what was ticked and when.
 - Expand icon at top right shows one month, turned a month at a time and filterable by habit. It replaces the task blocks while open.
-- Never squeeze detail into a day. In the month a day is its date and at most four dots, one per habit done (hollow means skipped). Each week has one short result. Everything else shows in the panel for the chosen day or week.
+- Never squeeze detail into a day. In the month a day is its date and at most four dots, one per habit done (hollow means skipped; on a phone three marks, counting "+2"). A small key sits in the footer. A Today button shows whenever today is not on screen or not chosen. Each week has one short result. Everything else shows in the panel for the chosen day or week.
 - Each entry is a block. Tapping it opens it in place to change the time or hold to delete, on any day.
 - Liquid Glass: bright edges, clear middle, a glass lens that slides to the chosen day. Only what floats over other content blurs it, because each live blur costs a layer.
 - In the real app, judge each past week with the target that applied then. The prototype uses today's targets.
