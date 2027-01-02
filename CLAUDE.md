@@ -6,7 +6,7 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 
 - Be a ruthless mentor. Stress test ideas, say when one is bad and why, and make me think.
 - Plan first. Do not write app code until I approve the plan.
-- Work on a branch and open a pull request. I review and merge. No auto-merge: `main` deploys live.
+- Work on a branch and open a pull request. Claude may merge its own pull requests once its checks pass (permission given 2 Jan 2027). `main` deploys live, so check the live site after merging.
 - The repo is public. Never commit the secret key, the Sheet ID or link, the ntfy topic or my email.
 
 ## Stack (decided)
@@ -68,7 +68,9 @@ Never more than two alerts a day.
 ## UI
 
 - One screen with no page scrolling, on phone and laptop.
-- Deep blues, near-black and pastels. Nothing metallic. Colours editable in one place.
+- Plain near-white background with rounded liquid glass surfaces. No background shapes, nothing metallic.
+- Strong colours are accents only: letter icons, progress rings and ticks. Never fill a block with colour. Every habit colour also carries a letter. Colours editable in one place.
+- Buttons squash on press. Removing an entry is hold to confirm. Menus grow from the control that opened them. Search is only in the six-week view, as its filter. Logging is never delayed by motion.
 - Week calendar across the top showing what was ticked and when.
 - Expand icon at top right shows six weeks, filterable by habit.
 - Tasks underneath as blocks with checkboxes.
@@ -83,7 +85,7 @@ Never more than two alerts a day.
 - Tasks cannot be renamed or removed.
 - "Today" is set on load and does not roll over at midnight.
 - Fortnights before 4 January are only for display.
-- No-scroll has not been checked on a real phone.
+- No-scroll passes at phone, tablet and laptop sizes in desktop Chrome, but has not been checked on a real phone.
 
 ## Proposed design (not yet approved, challenge it)
 
