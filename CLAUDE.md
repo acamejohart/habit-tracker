@@ -76,7 +76,8 @@ Never more than two alerts a day.
 - Menus and in-button options open from, and close back to, the same spot. One pill glides between choices.
 - Times read "8:25 am", or 24-hour ("21:05") where space is tight. Never "8:25a".
 - Week calendar across the top showing what was ticked and when.
-- Expand icon at top right shows six weeks, filterable by habit. It replaces the task blocks while open.
+- Expand icon at top right shows six weeks, filterable by habit. It replaces the task blocks while open. Solid means done, an outline means skipped, dashed grey means missed. Each week leads with how many habits met their target, and opens a menu with the detail.
+- In the real app, judge each past week with the target that applied then. The prototype uses today's targets.
 - Tasks underneath as blocks with checkboxes.
 
 `prototype.html` is the design and behaviour reference. It is not production code.
