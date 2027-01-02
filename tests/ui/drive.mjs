@@ -1,5 +1,6 @@
 // Browser checks in headless Chrome (macOS path), no packages. Nothing is sent anywhere.
-//   node tests/ui/inter.mjs prototype.html /tmp/shots        (also bugs.mjs, motion.mjs)
+//   node tests/ui/inter.mjs prototype.html /tmp/shots        (also bugs, motion and parts)
+//   node tests/ui/six.mjs takes sizes too, like this one:
 //   node tests/ui/sizes.mjs prototype.html /tmp/shots '[[390,664],[1440,900]]'
 import {spawn} from 'node:child_process';import {writeFileSync,mkdtempSync,mkdirSync} from 'node:fs';import {tmpdir} from 'node:os';import {join} from 'node:path';import {pathToFileURL} from 'node:url';
 const [,,file,out]=process.argv,prof=mkdtempSync(join(tmpdir(),'habit-ui-'));

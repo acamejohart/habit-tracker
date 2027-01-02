@@ -9,6 +9,6 @@ for(const e of document.querySelectorAll('#week .mark')){const a=e.getBoundingCl
 return [...new Set(o)].join('; ')+' | tile '+getComputedStyle(document.documentElement).getPropertyValue('--tile')+' week '+Math.round(w.height)})()`;
 const splits={'7':[], '3/3/4':['d','f','f'],'3/4/3':['d','w','f'],'8/1/1*':['d','d','d']};
 for(const [w,h] of JSON.parse(process.argv[4]))for(const [n,add] of Object.entries(splits)){await size(w,h);await load();
- for(const p of add){await ev(`(()=>{document.querySelector('#manage').click();document.querySelector('#nm').value='Extra long habit '+'${p}';document.querySelector('#pd').value='${p}';document.querySelector('#new button').click();document.querySelector('#sheet [data-close]').click()})()`)}
- const home=await ev(check);if(n=='3/4/3')await shot(`h10-${w}x${h}`);if(n=='7')await shot(`h7-${w}x${h}`);await ev(`document.querySelector('#exp').click()`);const six=await ev(check);console.log(`${w}x${h}`,n,'HOME',home,'  SIX',six.split('|')[0]||'ok')}
+ for(const p of add){await ev(`(()=>{document.querySelector('#manage').click();document.querySelector('#nm').value='Extra long habit '+'${p}';document.querySelector('[data-per=${p}]').click();document.querySelector('#new .btn').click();document.querySelector('#sheet [data-close]').click()})()`)}
+ if(await ev(`document.querySelectorAll('.tile').length`)!=7+add.length)console.log('SETUP FAILED');const home=await ev(check);if(n=='3/4/3')await shot(`h10-${w}x${h}`);if(n=='7')await shot(`h7-${w}x${h}`);await ev(`document.querySelector('#exp').click()`);const six=await ev(check);console.log(`${w}x${h}`,n,'HOME',home,'  SIX',six.split('|')[0]||'ok')}
 end();
