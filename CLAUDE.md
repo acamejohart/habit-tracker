@@ -42,10 +42,10 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 - Timezone is `Australia/Sydney`, including daylight saving.
 - Weeks run Monday to Sunday. The first fortnight is 4 to 17 January 2027.
 - A day closes at 11:59pm. No backfilling.
-- Timestamps are automatic at the moment of logging. Nobody types a time.
+- Timestamps are automatic at the moment of logging. The time of day can be corrected afterwards, on any day, but never the date.
 - A habit can be logged several times a day (two gym sessions is valid).
 - Money habits log the actual dollars; entries add up.
-- Any entry in the current period can be removed. Older periods are locked.
+- Any entry can be deleted, on any day, with Undo. Changing the past changes that period's result. Nothing can be added to a past day.
 - A second tap within 60 seconds asks before logging again.
 - A skip needs a reason (Sick, Exams, Injury), lowers that period's target by one and is tallied monthly. Skips are unlimited, but "met with skips" is reported separately from "met".
 - Targets are adjustable, down to 0 (paused). A change applies from the next day, week or fortnight.

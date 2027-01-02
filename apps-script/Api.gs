@@ -1,7 +1,7 @@
 /**
  * The page's API. doPost in Code.gs checks the key, then calls api_.
  * Every reply is JSON: { ok: true, state } or { ok: false, error: 'code' }.
- * All times come from the server. A time or date sent with a write is ignored.
+ * New entries are timed by the server. Only edit takes a time, and never a date.
  */
 
 const SKIP_REASONS = ['Sick', 'Exams', 'Injury'];
@@ -17,7 +17,7 @@ const COLOURS = ['maths', 'quant', 'gym', 'run', 'save', 'cook', 'invest', 'spar
 /** `receivedAt` dates an entry, so waiting for another write cannot push it past midnight. */
 function api_(request, receivedAt) {
   const writes = new Map([
-    ['log', log_], ['skip', skip_], ['remove', remove_], ['setTarget', setTarget_],
+    ['log', log_], ['skip', skip_], ['remove', remove_], ['restore', restore_], ['edit', edit_], ['setTarget', setTarget_],
     ['addHabit', addHabit_], ['renameHabit', renameHabit_], ['archiveHabit', archiveHabit_],
   ]);
   const write = writes.get(request.action);
@@ -100,10 +100,34 @@ function remove_(request, book, now) {
   const entry = book.log.find(e => e.id === request.id);
   if (!entry) return fail_('entry_not_found');
   if (entry.removedAt) return { replayed: true };
-  const habit = book.habits.find(h => h.id === entry.habitId);
-  if (!habit) return fail_('habit_not_found');
-  if (periodStart_(habit.period, entry.date) !== periodStart_(habit.period, sydneyDate_(now))) return fail_('period_closed');
   writeCell_('Log', entry.row, 'removed at', now.toISOString());
+}
+
+/** Undoes remove_. */
+function restore_(request, book) {
+  const entry = book.log.find(e => e.id === request.id);
+  if (!entry) return fail_('entry_not_found');
+  if (!entry.removedAt) return { replayed: true };
+  writeCell_('Log', entry.row, 'removed at', '');
+}
+
+/** Changes the time of day of an entry, on any day. Its date never changes, so it cannot move between periods. */
+function edit_(request, book, now) {
+  const entry = book.log.find(e => e.id === request.id && !e.removedAt);
+  if (!entry) return fail_('entry_not_found');
+  const at = sydneyInstant_(entry.date, request.time);
+  if (!at) return fail_('invalid_time');
+  if (at.getTime() > now.getTime()) return fail_('future_time');
+  if (sydneyTime_(at).slice(0, 16) === sydneyTime_(new Date(entry.at)).slice(0, 16)) return { replayed: true };
+  writeCell_('Log', entry.row, 'server timestamp', at.toISOString());
+}
+
+/** The moment a Sydney clock showed this time on this date. Null if it never did, as when clocks go forward. */
+function sydneyInstant_(date, time) {
+  if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
+  // Summer time first: when clocks go back, a repeated time means its first showing.
+  return ['+11:00', '+10:00'].map(offset => new Date(date + 'T' + time + ':00' + offset))
+    .find(at => sydneyTime_(at).slice(0, 16) === date + ' ' + time) || null;
 }
 
 function setTarget_(request, book, now) {
