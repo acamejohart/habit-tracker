@@ -16,7 +16,7 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 | UI | Static page on GitHub Pages at `habit.penpoint.net.au` |
 | API and scheduler | Google Apps Script, bound to the Sheet, deployed as a web app |
 | Storage | One Google Sheet |
-| Push | Telegram bot, with email as backup |
+| Alerts | Email. Google's own mail from Apps Script for now; Resend later if wanted |
 
 ## Hosting state (2 Jan 2027)
 
@@ -56,7 +56,7 @@ A personal, single-user habit dashboard with reminders. Asher is the only user.
 
 ## Reminders
 
-All at 6pm, bundled into one push:
+All at 6pm, bundled into one email. Check the Sydney clock every 10 minutes and send once after 6pm, because Google's daily triggers can drift when the clocks change:
 
 - Daily habits not yet done.
 - Wednesday: weekly habits under half done.
@@ -73,6 +73,8 @@ Never more than two alerts a day.
 - Plain near-white background with rounded liquid glass surfaces. No background shapes, nothing metallic.
 - Strong colours are accents only: letter icons, progress rings and ticks. Never fill a block with colour. Every habit colour also carries a letter. Colours editable in one place.
 - Buttons squash on press. Removing an entry is hold to confirm. Menus grow from the control that opened them. Search is only in the six-week view, as its filter. Logging is never delayed by motion.
+- Menus and in-button options open from, and close back to, the same spot. One pill glides between choices.
+- Times read "8:25 am", or 24-hour ("21:05") where space is tight. Never "8:25a".
 - Week calendar across the top showing what was ticked and when.
 - Expand icon at top right shows six weeks, filterable by habit. It replaces the task blocks while open.
 - Tasks underneath as blocks with checkboxes.
@@ -99,6 +101,10 @@ Never more than two alerts a day.
 - Apps Script does not answer CORS preflight requests, so send POSTs as `text/plain`. Verify this early.
 - ntfy was dropped: its free limit is per IP address, and Apps Script shares Google's.
 - Apps Script time triggers are not exact to the minute.
+
+## Browser checks
+
+`tests/ui` runs the prototype in headless Chrome. Usage is at the top of `tests/ui/drive.mjs`. `node --test` covers the script.
 
 ## Build order
 
