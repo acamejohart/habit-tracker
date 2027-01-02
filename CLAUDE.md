@@ -93,7 +93,11 @@ Never more than two alerts a day.
 
 ## Design (approved 2 Jan 2027)
 
-- Tabs: `Habits` (id, name, period, money, skippable, colour, archived from), `Targets` (habit id, target, effective from), `Log` (id, habit id, server timestamp, amount, skip reason, removed at).
+- Tabs: `Habits` (id, name, period, money, skippable, colour, letter, created at, archived from), `Targets` (habit id, target, effective from, set at), `Log` (id, habit id, server timestamp, Sydney date, amount, skip reason, removed at).
+- Setup never recreates a tab after the first run. A renamed tab is an error, so history cannot be hidden.
+- Rows edited by hand into something unreadable are skipped and counted, and the page should show that count.
+- A week or fortnight counts as full if the habit was added on its first day. A day counts from the day after.
+- Script files: `Code.gs` (setup, key check, email), `Sheet.gs` (storage), `Periods.gs` (judging), `Api.gs` (page actions), `Alerts.gs` (6pm email). The header of `Api.gs` and `tests/api.test.mjs` show the request format.
 - Target 0 means paused. An archive date means removed.
 - The page creates each entry's id, so a retry cannot log twice.
 - Removal marks a row and does not delete it.
