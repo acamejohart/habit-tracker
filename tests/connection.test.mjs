@@ -44,6 +44,11 @@ test('email goes through Google unless Resend is set up', () => {
   app.context.testEmail();
   assert.equal(app.mail.length, 1);
   assert.equal(app.calls.length, 0);
+  const [to, subject, text, options] = app.mail[0];
+  assert.equal(to, 'me@example.com');
+  assert.match(subject, /^Test: /);
+  assert.match(text, /^Test with made-up habits, sent 11:00 am\n/);
+  assert.match(options.htmlBody, /^<!DOCTYPE html>/);
 });
 
 const RESEND = { RESEND_API_KEY: 'fake-resend-key', RESEND_FROM: 'Habits <habits@example.com>' };
@@ -53,6 +58,8 @@ test('Resend is used when it is set up', () => {
   app.context.testEmail();
   assert.equal(app.calls[0].headers.Authorization, 'Bearer fake-resend-key');
   assert.deepEqual(app.calls[0].body.to, ['me@example.com']);
+  assert.match(app.calls[0].body.html, /^<!DOCTYPE html>/);
+  assert.match(app.calls[0].body.text, /^Test with made-up habits/);
   assert.equal(app.mail.length, 0);
 });
 
@@ -61,6 +68,7 @@ test('Google takes over when Resend refuses or fails, and the key is never logge
     const app = load({ props: RESEND, resend });
     app.context.testEmail();
     assert.equal(app.mail.length, 1);
+    assert.match(app.mail[0][3].htmlBody, /^<!DOCTYPE html>/);
     assert.ok(!app.errors.join(' ').includes('fake-resend-key'));
   }
 });
